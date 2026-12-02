@@ -14,12 +14,13 @@
  * What it stops is the default move - an agent "fixing" a failing check by
  * editing the evidence instead of the code.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Finding } from './cli'
 import { gateFailure, journalOutcome } from './gate-decision'
 import type { GateDecision, GateEvent, GateOptions } from './gate-decision'
 import { appendEntry } from './journal'
+import { realish } from './paths'
 import { gitCapture } from './proc'
 
 /** The nearest `.git` above a directory, as the git directory it names - following `gitdir:` in a worktree. */
@@ -36,25 +37,6 @@ function findGitDir(start: string): string | null {
     if (parent === dir) return null
     dir = parent
   }
-}
-
-/** A path with every symlink in its existing part resolved, and the part that does not exist yet reattached. */
-function realish(path: string): string {
-  let existing = resolve(path)
-  const rest: string[] = []
-  while (!existsSync(existing)) {
-    const parent = dirname(existing)
-    if (parent === existing) break
-    rest.unshift(basename(existing))
-    existing = parent
-  }
-  let real = existing
-  try {
-    real = realpathSync.native(existing)
-  } catch {
-    // Unreadable: compare the path as given rather than failing the write check.
-  }
-  return join(real, ...rest)
 }
 
 const within = (path: string, dir: string) => {

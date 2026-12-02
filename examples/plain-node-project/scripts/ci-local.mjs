@@ -44,7 +44,7 @@
 // Exit codes: 0 every job that ran passed - 1 a job failed - 2 bad usage, or
 // the pipeline could not be read.
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -98,8 +98,13 @@ const tryGit = (...args) => {
   }
 }
 
+// Compared through `realpathSync.native`, not as written: git names the top
+// level with symlinks resolved and Windows long names, while this script's own
+// path may hold a symlink (macOS's /var) or an 8.3 short name (RUNNER~1) - and
+// the copy `npm run standalone` makes would then be refused as not its own.
+const same = (a, b) => realpathSync.native(a) === realpathSync.native(b)
 const top = tryGit('rev-parse', '--show-toplevel')
-if (top === null || resolve(top) !== project) {
+if (top === null || !same(top, project)) {
   usage(
     'this project is not a repository of its own here, so git would answer for ' + (top ?? 'nothing') +
       ' - run `npm run standalone` and use ci:local in the copy it makes',

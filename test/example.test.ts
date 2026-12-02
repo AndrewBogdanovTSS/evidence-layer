@@ -52,9 +52,10 @@ describe('npm run standalone', () => {
   it('makes a repository of its own, with the checkout linked in and nothing of the template left over', () => {
     const dir = standaloneCopy()
     // Inside the checkout the answer is evidence-layer's top level, which is
-    // why the copy exists: every hook and seal asks git this.
-    expect(realpathSync(sh(EXAMPLE, 'rev-parse', '--show-toplevel'))).toBe(realpathSync(root))
-    expect(realpathSync(sh(dir, 'rev-parse', '--show-toplevel'))).toBe(realpathSync(dir))
+    // why the copy exists: every hook and seal asks git this. `.native`, since
+    // only it turns a Windows short name (RUNNER~1) into the long one git uses.
+    expect(realpathSync.native(sh(EXAMPLE, 'rev-parse', '--show-toplevel'))).toBe(realpathSync.native(root))
+    expect(realpathSync.native(sh(dir, 'rev-parse', '--show-toplevel'))).toBe(realpathSync.native(dir))
     expect(sh(dir, 'status', '--porcelain')).toBe('')
     expect(realpathSync(join(dir, 'node_modules', 'evidence-layer'))).toBe(realpathSync(root))
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { scripts: Record<string, string>; devDependencies: Record<string, string> }
