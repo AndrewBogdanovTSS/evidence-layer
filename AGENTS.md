@@ -114,7 +114,10 @@ is what notices it drifting.
 ## Commits
 
 - Conventional prefixes: `feat:`, `fix:`, `docs:`, `test:`, `ci:`,
-  `chore(release):`.
+  `chore(release):`, and `chore(deps):` for the dependency updates Renovate
+  proposes (`.github/renovate.json5` says what it may touch and why). Those
+  carry no `Ladder-Rung:` - a version bump is not a decision the ladder
+  describes - so `check:ladder` warns on them; that warning is expected.
 - `Ladder-Rung: <1-5> <what>` names the rung of the decision ladder the change
   stopped at (1 does it need to exist, 2 reuse what is here, 3 the platform does
   it, 4 an installed dependency does it, 5 write the minimum) - checked by
