@@ -196,7 +196,7 @@ grounding opens with one of four grades. Each is held to something different:
 | grade | what it needs |
 | --- | --- |
 | `VERIFIED[id]` | an artifact block carrying that id, collected at the commit under review - and any predicates after the id must hold on it |
-| `DOCUMENTED` | a citation beside the tag: a URL, a `§` section, an issue id such as `#12`, or a file in backticks |
+| `DOCUMENTED` | a citation beside the tag: a URL, a `§` section, an issue id such as `#12`, or a file in backticks (`docs/notes.md`, or `src/core/proc.ts:40` for a line) |
 | `INFERRED` | its reasoning: two or more numbered steps below it |
 | `UNVERIFIED` | nothing - it says nothing backs the claim, which is honest, not a failure |
 
@@ -776,7 +776,7 @@ own checks and then checks that something actually runs them - an invariant no
 git hook or CI workflow reaches is a finding, because a rule with no trigger is
 decoration.
 
-The suite is **688 tests** across **46 files**, and that sentence is checked
+The suite is **691 tests** across **46 files**, and that sentence is checked
 too - `check:docs` runs the suite and compares. Change the number and watch it
 fail; a check nobody has seen fail is indistinguishable from a check that
 cannot fail.

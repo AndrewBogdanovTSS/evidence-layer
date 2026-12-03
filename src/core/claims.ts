@@ -22,7 +22,8 @@
  *     `BARE_VERIFIED_CUTOVER`, after which the next release makes it an error.
  *
  * DOCUMENTED must cite something, and when the caller lists the repository's
- * files (`LintOptions.paths`), a file it cites in backticks must be one of them:
+ * files (`LintOptions.paths`), a file it cites in backticks - `path` or
+ * `path:line`, the line left to `receipt` - must be one of them:
  * a citation to a file that is not there is the cheapest DOCUMENTED to write
  * and the one a reader cannot check by eye. INFERRED must show its reasoning. Language
  * that cannot be wrong - "more robust", "behaves identically", "it works" - has
@@ -121,8 +122,12 @@ const ADDRESS_RE = new RegExp('^\\[(' + ARTIFACT_ID_RE.source.slice(1, -1) + ')(
 // A citation is anything a reader can go and open: a URL, a spec section, an
 // issue id, or a file in this repository. The last form matters here - a project
 // without an issue tracker still has documents, and refusing to accept them
-// would push writers towards the vaguer tag rather than the truer one.
-const CITATION_RE = /(https?:\/\/\S+|§\s*\S+|#\d+|\b[A-Z][A-Z0-9]+-\d+\b|`[\w./@-]+\.[a-z]+`)/
+// would push writers towards the vaguer tag rather than the truer one. A file
+// may carry a `:line` suffix - `src/core/proc.ts:40` - in the grammar
+// `receipt` checks line by line: the more precise citation is the one this
+// must least refuse, and a review that cites lines for `receipt` was failing
+// `claims` for it.
+const CITATION_RE = /(https?:\/\/\S+|§\s*\S+|#\d+|\b[A-Z][A-Z0-9]+-\d+\b|`[\w./@-]+\.[a-z]+(?::\d+)?`)/
 const NUMBERED_STEP_RE = /^\s*\d+\.\s+\S/
 
 // Language that survives every outcome. Not banned because it is rude - banned
@@ -606,9 +611,12 @@ export interface LintOptions extends OutcomeOptions {
   pathsSource?: string
 }
 
-// A file citation, captured without its backticks. The grammar CITATION_RE
-// accepts for the file form, so the two cannot disagree about what was cited.
-const FILE_CITATION_RE = /`([\w./@-]+\.[a-z]+)`/g
+// A file citation, captured without its backticks or its `:line`. The grammar
+// CITATION_RE accepts for the file form, so the two cannot disagree about what
+// was cited. Only the path is resolved here: whether the line is inside the
+// file is `receipt`'s check, which reads the file at the reviewed commit -
+// this has a listing of paths, not their contents.
+const FILE_CITATION_RE = /`([\w./@-]+\.[a-z]+)(?::\d+)?`/g
 
 /**
  * Which file citations in a DOCUMENTED window name no file. A backticked token
@@ -939,11 +947,11 @@ export function lintClaims(markdown: string, file: string, opts: LintOptions = {
         level: ok ? 'pass' : 'error',
         code: ok ? 'claims/documented' : 'claims/uncited',
         claim: claim.text,
-        detail: ok ? 'DOCUMENTED with a citation' : 'DOCUMENTED, but cites nothing (URL, § section, or issue id)',
+        detail: ok ? 'DOCUMENTED with a citation' : 'DOCUMENTED, but cites nothing (URL, § section, issue id, or file in backticks)',
         ...(!ok && {
           fix:
             'add a citation beside the tag - a URL, a § section, an issue id like #12, or a file in backticks like ' +
-            '`docs/notes.md` - or mark the claim UNVERIFIED',
+            '`docs/notes.md` or `docs/notes.md:12` - or mark the claim UNVERIFIED',
         }),
         ...where,
       })
