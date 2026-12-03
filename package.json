@@ -27,7 +27,7 @@
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@12.2.1",
+  "packageManager": "pnpm@12.26.0",
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "exports": {
@@ -96,12 +96,13 @@
     "provenance": true
   },
   "devDependencies": {
-    "@arethetypeswrong/core": "^0.18.1",
-    "@types/node": "^26.4.0",
-    "publint": "^0.3.8",
-    "tsdown": "^0.23.0",
-    "tsx": "^4.23.13",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "@arethetypeswrong/core": "^0.18.5",
+    "@types/node": "^26.6.11",
+    "@typescript/typescript6": "^6.0.2",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.8",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
