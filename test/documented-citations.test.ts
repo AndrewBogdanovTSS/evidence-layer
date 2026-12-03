@@ -22,6 +22,17 @@ describe('DOCUMENTED file citations', () => {
     expect(codes(claim('DOCUMENTED in `claims.ts`'))).toEqual(['claims/documented'])
   })
 
+  // The grammar `receipt` checks line by line. A review written for `receipt`
+  // cites `path:line`, and `claims` once refused it as citing nothing.
+  it('passes a citation with a :line suffix, resolving the path and leaving the line to receipt', () => {
+    expect(lint(claim('DOCUMENTED - `src/core/claims.ts:40` pins it')).map((f) => f.code)).toEqual(['claims/documented'])
+    expect(codes(claim('DOCUMENTED - `src/core/claims.ts:40` pins it'))).toEqual(['claims/documented'])
+    expect(codes(claim('DOCUMENTED - `claims.ts:9000` pins it'))).toEqual(['claims/documented'])
+    const findings = lint(claim('DOCUMENTED - `src/core/nowhere.ts:12` pins it'), () => PATHS)
+    expect(findings.map((f) => f.code)).toEqual(['claims/cited-file-missing'])
+    expect(findings[0]!.detail).toContain('`src/core/nowhere.ts`,')
+  })
+
   it('fails a citation to a file that is not there, naming it and where it looked', () => {
     const findings = lint(claim('DOCUMENTED in `docs/decisions/0009-gone.md`'), () => PATHS)
     expect(findings.map((f) => f.code)).toEqual(['claims/cited-file-missing'])
