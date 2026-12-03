@@ -23,7 +23,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version: '26'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -132,7 +132,7 @@ jobs:
           path: action
       - uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version: '26'
           package-manager-cache: false
       - name: A project with nothing installed
         id: project
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version: '26'
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
@@ -204,7 +204,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version: '26'
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
@@ -252,7 +252,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version: '26'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Gather
@@ -294,7 +294,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version: '26'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
