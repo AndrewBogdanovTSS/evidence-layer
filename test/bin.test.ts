@@ -75,9 +75,9 @@ describe('the executable package.json points at', () => {
 describe('the checks themselves, reached through the executable', () => {
   const backed = [
     '**Claim**: increment(1) returns 2.',
-    '**Grounding**: VERIFIED',
+    '**Grounding**: VERIFIED[tests-a3f91c]',
     '',
-    '```artifact',
+    '```artifact:tests-a3f91c',
     '$ npm test',
     'tests 3',
     'pass 3',
@@ -85,7 +85,7 @@ describe('the checks themselves, reached through the executable', () => {
     '```',
   ].join('\n')
 
-  const unbacked = ['**Claim**: increment(1) returns 2.', '**Grounding**: VERIFIED'].join('\n')
+  const unbacked = ['**Claim**: increment(1) returns 2.', '**Grounding**: VERIFIED[tests-a3f91c]'].join('\n')
 
   let dir = ''
   beforeAll(() => {

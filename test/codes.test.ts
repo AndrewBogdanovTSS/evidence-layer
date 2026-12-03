@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { downgradeClaims, formatGradeMix, gradeMix, lintClaims } from '../src/core/claims'
 import type { GradeMix } from '../src/core/claims'
-import { CODES } from '../src/core/codes'
+import { CODES, RETIRED_CODES } from '../src/core/codes'
 import type { CodedFinding } from '../src/core/codes'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
@@ -22,14 +22,28 @@ const REVIEWS = [
 
 const cli = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { cwd: root, encoding: 'utf8' })
 
+// Every check's source, where a code it produces is written as a literal.
+const checkSource = (): string =>
+  ['src/core', 'src/commands']
+    .flatMap((d) => readdirSync(join(root, d)).filter((f) => f.endsWith('.ts') && f !== 'codes.ts').map((f) => join(root, d, f)))
+    .map((f) => readFileSync(f, 'utf8'))
+    .join('\n')
+
 describe('the reason-code registry', () => {
-  it('names only codes some check produces', () => {
-    const dirs = ['src/core', 'src/commands']
-    const source = dirs
-      .flatMap((d) => readdirSync(join(root, d)).filter((f) => f.endsWith('.ts') && f !== 'codes.ts').map((f) => join(root, d, f)))
-      .map((f) => readFileSync(f, 'utf8'))
-      .join('\n')
-    expect(Object.keys(CODES).filter((code) => !source.includes("'" + code + "'"))).toEqual([])
+  it('names only codes some check produces, but those it has retired', () => {
+    const source = checkSource()
+    const live = Object.keys(CODES).filter((code) => !(code in RETIRED_CODES))
+    expect(live.filter((code) => !source.includes("'" + code + "'"))).toEqual([])
+  })
+
+  it('produces no code it has retired, and retires only codes it released', () => {
+    const source = checkSource()
+    const released = JSON.parse(readFileSync(join(root, 'test', 'fixtures', 'codes-released.json'), 'utf8')) as {
+      since: Record<string, string[]>
+    }
+    const retired = Object.keys(RETIRED_CODES)
+    expect(retired.filter((code) => source.includes("'" + code + "'"))).toEqual([])
+    expect(retired.filter((code) => !Object.values(released.since).flat().includes(code))).toEqual([])
   })
 
   it('keeps every code it has released', () => {

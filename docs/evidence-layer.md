@@ -207,11 +207,12 @@ So the tags get checked. `VERIFIED[id]` needs an artifact carrying that exact
 id, collected at the reviewed commit - anywhere in the document, not just
 nearby, because proximity alone had a real gap: a block copied to the wrong
 place still cleared a proximity check, since that only confirms *a* block is
-nearby, not that it is *the* block the claim is about. (Bare `VERIFIED` still
-works, with a warning, until 2026-12-06 - `BARE_VERIFIED_CUTOVER` in
-`src/core/claims.ts`, set by
-[`DEC-0002`](decisions/archive/0002-evidence-layer-v2.md) - and is an error in the
-first release on or after it.) DOCUMENTED
+nearby, not that it is *the* block the claim is about. So bare `VERIFIED` is an
+error, `claims/bare-verified`: until 0.22.0 it fell back to that proximity
+check with a warning, on the date
+[`DEC-0002`](decisions/archive/0002-evidence-layer-v2.md) set, 2026-12-06, and
+an `artifact` block with no id - which only a bare tag could cite - is now an
+ordinary code block. DOCUMENTED
 needs a citation. INFERRED needs its reasoning. Language that cannot be wrong -
 "more robust", "behaves identically", "it works" - needs a stated effect or an
 explicit UNVERIFIED. One artifact backing more than two claims is a warning:
@@ -687,9 +688,9 @@ pass and one naming each way it fails. Every code, and nothing else:
 | `claims/kind-mismatch` | the claim names a kind of run - tests, lint, typecheck - and cites a run of another kind |
 | `claims/count-mismatch` | a count the claim states is not the count the cited run's work summary carries |
 | `claims/verified` | a `VERIFIED[id]` claim is backed by the artifact it names |
-| `claims/no-nearby-artifact` | a bare `VERIFIED` has no artifact block close enough below it |
-| `claims/verified-nearby` | a bare `VERIFIED` claim is backed by the artifact block below it |
-| `claims/bare-verified` | a bare `VERIFIED` proves only that a block is nearby - an address would say which |
+| `claims/no-nearby-artifact` | retired in 0.22.0, produced by nothing: a bare `VERIFIED` had no artifact block close enough below it |
+| `claims/verified-nearby` | retired in 0.22.0, produced by nothing: a bare `VERIFIED` claim was backed by the artifact block below it |
+| `claims/bare-verified` | a bare `VERIFIED` names no artifact - an error since 0.22.0; an address would say which run backs the claim |
 | `claims/documented` | a `DOCUMENTED` claim cites its source |
 | `claims/uncited` | a `DOCUMENTED` claim cites nothing |
 | `claims/cited-file-missing` | a `DOCUMENTED` claim cites a file in backticks that is not in the repository |

@@ -143,13 +143,13 @@ describe('the kind of a run', () => {
 })
 
 describe('findArtifactBlocks', () => {
-  const valid = [F + 'artifact', '$ pnpm test', 'Tests 71 passed', 'exit: 0', F]
+  const valid = [F + 'artifact:tests-a3f91c', '$ pnpm test', 'Tests 71 passed', 'exit: 0', F]
 
-  it('accepts a legacy block with no id', () => {
+  it('reads the command, the exit code and the id', () => {
     const [block] = findArtifactBlocks(valid)
     expect(block?.command).toBe('pnpm test')
     expect(block?.exitCode).toBe(0)
-    expect(block?.id).toBeUndefined()
+    expect(block?.id).toBe('tests-a3f91c')
   })
 
   it('parses an addressed block with an id and a commit', () => {
@@ -165,15 +165,17 @@ describe('findArtifactBlocks', () => {
   })
 
   it('records a non-zero exit rather than rejecting it - a failure is evidence', () => {
-    expect(findArtifactBlocks([F + 'artifact', '$ pnpm test', 'boom', 'exit: 124', F])[0]!.exitCode).toBe(124)
+    expect(findArtifactBlocks([F + 'artifact:tests-a3f91c', '$ pnpm test', 'boom', 'exit: 124', F])[0]!.exitCode).toBe(124)
   })
 
   it.each([
     ['the wrong info string', [F + 'sh', '$ pnpm test', 'exit: 0', F]],
+    // The pre-addressing grammar, which only a bare VERIFIED could cite - gone in 0.22.0.
+    ['no id', [F + 'artifact', '$ pnpm test', 'ok', 'exit: 0', F]],
     ['a malformed id', [F + 'artifact:not-an-id', '$ pnpm test', 'exit: 0', F]],
-    ['no command line', [F + 'artifact', 'pnpm test', 'exit: 0', F]],
-    ['no exit line', [F + 'artifact', '$ pnpm test', 'Tests 71 passed', F]],
-    ['an unclosed fence', [F + 'artifact', '$ pnpm test', 'exit: 0']],
+    ['no command line', [F + 'artifact:tests-a3f91c', 'pnpm test', 'exit: 0', F]],
+    ['no exit line', [F + 'artifact:tests-a3f91c', '$ pnpm test', 'Tests 71 passed', F]],
+    ['an unclosed fence', [F + 'artifact:tests-a3f91c', '$ pnpm test', 'exit: 0']],
   ])('rejects a block with %s', (_label, lines) => {
     expect(findArtifactBlocks(lines)).toHaveLength(0)
   })
@@ -193,13 +195,6 @@ describe('formatArtifact', () => {
     expect(blocks.map((b) => b.id)).toEqual(['cmd-000000'])
   })
 
-  it('round-trips through the parser with no id, so the legacy grammar still works', () => {
-    const rendered = formatArtifact('pnpm fingerprint', 'all three match', 0).split('\n')
-    const [parsed] = findArtifactBlocks(rendered)
-    expect(parsed?.command).toBe('pnpm fingerprint')
-    expect(parsed?.id).toBeUndefined()
-  })
-
   it('round-trips an id and commit through the parser', () => {
     const rendered = formatArtifact('pnpm test', 'ok', 0, { id: 'tests-a3f91c', commit: 'f8ae76a1234' }).split('\n')
     const [parsed] = findArtifactBlocks(rendered)
@@ -209,7 +204,7 @@ describe('formatArtifact', () => {
 
   it('truncates from the middle, keeping the lines that say whether it passed', () => {
     const output = Array.from({ length: 100 }, (_, i) => 'line ' + i).join('\n')
-    const rendered = formatArtifact('cmd', output, 0, { maxLines: 10 })
+    const rendered = formatArtifact('cmd', output, 0, { id: 'cmd-a3f91c', maxLines: 10 })
     expect(rendered).toContain('line 0')
     expect(rendered).toContain('line 99')
     expect(rendered).toContain('lines omitted')

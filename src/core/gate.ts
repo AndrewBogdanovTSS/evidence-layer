@@ -193,9 +193,9 @@ function readyClaims(bundle: string): SuggestedClaim[] {
   const seen = new Set<string>()
   const ready: SuggestedClaim[] = []
   for (const block of findArtifactBlocks(bundle.split(/\r?\n/))) {
-    if (block.id === undefined || seen.has(block.id)) continue
+    if (seen.has(block.id)) continue
     seen.add(block.id)
-    const pair = suggestedClaim({ ...block, id: block.id })
+    const pair = suggestedClaim(block)
     if (pair) ready.push(pair)
   }
   return ready.slice(0, MAX_READY)

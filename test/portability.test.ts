@@ -40,9 +40,9 @@ describe('claims linting, against prose that has never mentioned this codebase',
   it('accepts a fully-grounded claim about a completely unrelated function', () => {
     const md = [
       '**Claim**: increment(1) returns 2.',
-      '**Grounding**: VERIFIED',
+      '**Grounding**: VERIFIED[tests-a3f91c]',
       '',
-      '```artifact',
+      '```artifact:tests-a3f91c',
       '$ npm test',
       'tests 3',
       'pass 3',

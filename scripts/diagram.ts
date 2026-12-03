@@ -199,7 +199,7 @@ function render(theme: Theme): string {
   t(310, 398, 'shortcut: bare tag, no id', { size: 12, weight: 600, fill: C.red })
   const bare = pill(296, 408, 'VERIFIED', C.red, { size: 11 })
   o.push('<line x1="300" y1="418" x2="' + (296 + bare - 4) + '" y2="418" stroke="' + C.red + '" stroke-width="1.4"/>')
-  t(298, 448, 'costs a deletion; claims warns', { size: 11.5, fill: C.muted })
+  t(298, 448, 'costs a deletion; claims fails it', { size: 11.5, fill: C.muted })
   o.push(`<line x1="288" y1="464" x2="492" y2="464" stroke="${theme.edge}" stroke-opacity="${theme.dividerOpacity}"/>`)
   cross(296, 486)
   t(310, 490, 'edit the block: seal/edited', { size: 12, weight: 600, fill: C.red })

@@ -20,7 +20,8 @@
  * Every code here is documented in `docs/evidence-layer.md` (`check:docs`
  * holds the table to this list), and a released code is never removed or given
  * a new meaning - `test/codes.test.ts` holds this list to the released ones.
- * A rule whose meaning changes gets a new code.
+ * A rule whose meaning changes gets a new code; a rule that is deleted keeps
+ * its code, as retired (`RETIRED_CODES`).
  */
 import type { Finding } from './cli'
 
@@ -41,7 +42,7 @@ export const CODES = {
   'claims/verified': 'a `VERIFIED[id]` claim is backed by the artifact it names',
   'claims/no-nearby-artifact': 'a bare `VERIFIED` has no artifact block close enough below it',
   'claims/verified-nearby': 'a bare `VERIFIED` claim is backed by the artifact block below it',
-  'claims/bare-verified': 'a bare `VERIFIED` proves only that a block is nearby - an address would say which',
+  'claims/bare-verified': 'a bare `VERIFIED` names no artifact - an address would say which run backs the claim',
   'claims/documented': 'a `DOCUMENTED` claim cites its source',
   'claims/uncited': 'a `DOCUMENTED` claim cites nothing',
   'claims/cited-file-missing': 'a `DOCUMENTED` claim cites a file in backticks that is not in the repository',
@@ -134,6 +135,20 @@ export const CODES = {
 } as const satisfies Record<string, string>
 
 export type Code = keyof typeof CODES
+
+/**
+ * Codes no check produces any more, and the release that stopped producing
+ * them. Still registered: a consumer matching on one is told, by its absence
+ * from every report, that the rule is gone - not by a lookup that fails. A
+ * retired code is never produced again; a rule that comes back gets a new
+ * code. Bare `VERIFIED`'s proximity check went in 0.22.0, and the two codes
+ * only it produced went with it - `claims/bare-verified` stayed, as the
+ * error.
+ */
+export const RETIRED_CODES: Partial<Record<Code, string>> = {
+  'claims/no-nearby-artifact': '0.22.0',
+  'claims/verified-nearby': '0.22.0',
+}
 
 /** A finding from one of this package's own checks, which always says which rule produced it. */
 export type CodedFinding = Finding & { code: Code }

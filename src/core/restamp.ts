@@ -83,14 +83,14 @@ export function restampReview(markdown: string, current: Run, earlier: Run[]): R
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
   const lines = markdown.split(/\r?\n/)
   const bundleLines = current.bundle.split(/\r?\n/)
-  const bundleBlocks = new Map(findArtifactBlocks(bundleLines).flatMap((b) => (b.id ? [[b.id, b] as const] : [])))
+  const bundleBlocks = new Map(findArtifactBlocks(bundleLines).map((b) => [b.id, b] as const))
 
   const moved: Restamped[] = []
   const left: Unmoved[] = []
   const target = new Map<string, string>()
-  const blocks = findArtifactBlocks(lines).filter((b) => b.id !== undefined && current.seal.artifacts[b.id] === undefined)
+  const blocks = findArtifactBlocks(lines).filter((b) => current.seal.artifacts[b.id] === undefined)
   for (const block of blocks) {
-    const id = block.id!
+    const id = block.id
     if (!target.has(id)) {
       const origin = earlier.find((r) => r.seal.artifacts[id] !== undefined)?.seal.artifacts[id]
       // A block no kept run produced - written by hand, or from a run long
@@ -113,7 +113,7 @@ export function restampReview(markdown: string, current: Run, earlier: Run[]): R
     lines[claim.gradeLine!] = lines[claim.gradeLine!]!.replace('VERIFIED[' + claim.gradeId, 'VERIFIED[' + to)
   }
   for (const block of [...blocks].reverse()) {
-    const to = target.get(block.id!)
+    const to = target.get(block.id)
     if (to === undefined) continue
     const replacement = bundleBlocks.get(to)!
     lines.splice(block.start, block.end - block.start + 1, ...bundleLines.slice(replacement.start, replacement.end + 1))

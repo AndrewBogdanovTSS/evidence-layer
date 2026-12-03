@@ -35,14 +35,14 @@
  * them - one longer than the longest, so nothing the command printed can close
  * the block early (`fenceFor`).
  *
- * `artifact` alone (no id) is still valid - it is the pre-addressing grammar,
- * kept as a warning-only path rather than a break until bare `VERIFIED`, the
- * only thing that can cite such a block, becomes an error (`claims.ts`,
- * `BARE_VERIFIED_CUTOVER`). See
- * `claims.ts` for how a claim references an id, and why proximity alone used
- * to be the only check: a copied-in-the-wrong-place block passed it, because
- * proximity confirms a block exists nearby, not that it is the block the claim
- * is actually about.
+ * Every block carries its id. `artifact` alone, with no id, was the
+ * pre-addressing grammar, and only a bare `VERIFIED` could cite it - by
+ * standing within fifteen lines above it. Bare `VERIFIED` became an error in
+ * 0.22.0, and the grammar went with it: such a fence is an ordinary code
+ * block now, which nothing cites. Proximity was the check it served, and it
+ * had a real gap: a block copied into the wrong place passed it, because it
+ * confirms a block is nearby, not that it is the block the claim is about.
+ * See `claims.ts` for how a claim names an id.
  *
  * Rigid on purpose. Rigid is what makes it checkable by a script and re-runnable
  * by a human; a flexible grammar is a grammar nothing can check.
@@ -147,15 +147,15 @@ export interface ArtifactBlock extends FencedBlock {
   output: string
   /** Present when the exit line says the run was stopped before it finished. */
   stopped?: StopReason
-  /** Present once the block has been addressed. Absent on the legacy `artifact` grammar. */
-  id?: string
+  /** What a claim cites: `<kind>-<6 hex>`. */
+  id: string
   /** Short commit prefix the id was computed against, when the block carries one. */
   commit?: string
 }
 
-const INFO_RE = /^artifact(?::([a-z]+-[0-9a-f]{6})(?:@([0-9a-f]{4,40}))?)?$/
+const INFO_RE = /^artifact:([a-z]+-[0-9a-f]{6})(?:@([0-9a-f]{4,40}))?$/
 
-/** Valid artifact blocks only: info string `artifact[:<id>[@<commit>]]`, `$ ` first, `exit: N` last. */
+/** Valid artifact blocks only: info string `artifact:<id>[@<commit>]`, `$ ` first, `exit: N` last. */
 export function findArtifactBlocks(lines: string[]): ArtifactBlock[] {
   const found: ArtifactBlock[] = []
   for (const block of findFencedBlocks(lines)) {
@@ -178,7 +178,7 @@ export function findArtifactBlocks(lines: string[]): ArtifactBlock[] {
       output: block.body.slice(firstIdx + 1, lastIdx).join('\n'),
       exitCode: Number(exit[1]),
       ...(exit[2] !== undefined && { stopped: exit[2] as StopReason }),
-      id: info[1],
+      id: info[1]!,
       commit: info[2],
     })
   }
@@ -384,7 +384,7 @@ export function commandKind(command: string, stepKind?: string): string {
  * Renders one artifact block.
  *
  * Long output is truncated from the middle rather than the end: the last lines
- * of a test run are the ones that say whether it passed. The id, when given, is
+ * of a test run are the ones that say whether it passed. The id a caller passes is
  * computed from the *untruncated* output, so trimming the display never changes
  * the address a claim points at.
  */
@@ -392,7 +392,7 @@ export function formatArtifact(
   command: string,
   output: string,
   exitCode: number,
-  opts: { id?: string; commit?: string; maxLines?: number; stopped?: StopReason } = {},
+  opts: { id: string; commit?: string; maxLines?: number; stopped?: StopReason },
 ): string {
   const maxLines = opts.maxLines ?? 40
   const lines = output.replace(/\r\n/g, '\n').split('\n')
@@ -404,7 +404,7 @@ export function formatArtifact(
           '[... ' + (lines.length - maxLines) + ' lines omitted ...]',
           ...lines.slice(-Math.floor(maxLines / 2)),
         ]
-  const info = opts.id ? 'artifact:' + opts.id + (opts.commit ? '@' + opts.commit.slice(0, 7) : '') : 'artifact'
+  const info = 'artifact:' + opts.id + (opts.commit ? '@' + opts.commit.slice(0, 7) : '')
   // Longer than any backtick run in what it quotes, so quoted output that
   // prints a fence of its own stays inside the block.
   const fence = fenceFor([command, ...body].join('\n'))

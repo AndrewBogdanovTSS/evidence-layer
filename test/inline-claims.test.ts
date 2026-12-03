@@ -52,8 +52,8 @@ describe('inline claims', () => {
     expect(codes('the store leaks between requests')).toEqual(['claims/untagged'])
   })
 
-  it('looks below the cell for a bare VERIFIED block, with the usual deprecation warning', () => {
-    expect(codes('suite stays green VERIFIED')).toEqual(['claims/verified-nearby', 'claims/bare-verified'])
+  it('fails a bare VERIFIED in a cell, as anywhere else - there is no block below it to stand beside', () => {
+    expect(codes('suite stays green VERIFIED')).toEqual(['claims/bare-verified'])
   })
 
   it('needs a DOCUMENTED citation inside the cell - there are no lines below it to borrow', () => {

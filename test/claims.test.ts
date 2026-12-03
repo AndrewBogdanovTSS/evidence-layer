@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BARE_VERIFIED_CUTOVER, formatGradeMix, gradeMix, lintClaims, unclaimedResults } from '../src/core/claims'
+import { formatGradeMix, gradeMix, lintClaims, unclaimedResults } from '../src/core/claims'
 import { artifactId, formatArtifact } from '../src/core/artifact'
 
 const F = '`'.repeat(3)
@@ -7,7 +7,7 @@ const lint = (md: string, opts?: { expectedHeadSha?: string }) => lintClaims(md,
 const errors = (md: string, opts?: { expectedHeadSha?: string }) => lint(md, opts).filter((f) => f.level === 'error')
 const warnings = (md: string) => lint(md).filter((f) => f.level === 'warning')
 
-const LEGACY_ARTIFACT = [F + 'artifact', '$ pnpm test', 'Tests 71 passed (71)', 'exit: 0', F].join('\n')
+const LEGACY_FENCE = [F + 'artifact', '$ pnpm test', 'Tests 71 passed (71)', 'exit: 0', F].join('\n')
 
 function addressed(command: string, output: string, commit: string): { id: string; block: string } {
   const id = artifactId(command, commit, output)
@@ -19,16 +19,6 @@ describe('grounding tags', () => {
     expect(errors('**Claim**: the engine is deterministic.')[0]!.detail).toContain('no grounding tag')
   })
 
-  it('passes legacy bare VERIFIED when an artifact block follows, with a deprecation warning', () => {
-    const md = '**Claim**: the suite passes.\n**Grounding**: VERIFIED\n\n' + LEGACY_ARTIFACT
-    expect(errors(md)).toHaveLength(0)
-    expect(warnings(md).some((w) => w.detail.includes('VERIFIED[id]'))).toBe(true)
-  })
-
-  it('fails legacy VERIFIED with no artifact block', () => {
-    const md = '**Claim**: the suite passes.\n**Grounding**: VERIFIED\n\nTrust me.'
-    expect(errors(md)[0]!.detail).toContain('no valid artifact block')
-  })
 
   it('accepts VERIFIED[id] addressed anywhere in the document, not just nearby', () => {
     const { id, block } = addressed('pnpm test', 'ok', 'f8ae76a')
@@ -170,23 +160,31 @@ describe('gradeMix - how the claims are graded, as written', () => {
   })
 })
 
-describe('the bare VERIFIED cutover', () => {
-  it('names its date in the warning, not a path in a repository the reader may not have', () => {
-    const md = '**Claim**: the suite passes.\n**Grounding**: VERIFIED\n\n```artifact\n$ pnpm test\nok\nexit: 0\n```\n'
-    const warning = lintClaims(md, 'r.md').find((f) => f.code === 'claims/bare-verified')!
-    expect(warning.level).toBe('warning')
-    expect(warning.detail).toContain(BARE_VERIFIED_CUTOVER)
-    expect(warning.detail).not.toContain('docs/decisions')
+// The cutover DEC-0002 set for 2026-12-06, made in 0.22.0: a dated test held
+// the suite red from that day until a release made it, and this replaced it.
+describe('bare VERIFIED', () => {
+  it('is an error, whatever block sits below it, and the fix cites the one run of the kind the claim names', () => {
+    const tests = addressed('pnpm test', 'Tests 71 passed (71)', 'abc1234')
+    const md = '**Claim**: all 71 tests pass.\n**Grounding**: VERIFIED\n\n' + tests.block + '\n'
+    const found = lint(md).filter((f) => f.code === 'claims/bare-verified')
+    expect(found.map((f) => f.level)).toEqual(['error'])
+    expect(found[0]!.fix).toContain('**Grounding**: VERIFIED[' + tests.id + ':')
+    expect(lint(md).some((f) => f.level === 'pass' && f.claim === 'all 71 tests pass.')).toBe(false)
   })
 
-  // The clock. From the cutover this fails until a release makes bare
-  // VERIFIED an error - then the test above changes to expect one, and this
-  // one goes, in the same commit.
-  it('is still ahead - bare VERIFIED is a warning only until ' + BARE_VERIFIED_CUTOVER, () => {
-    expect(
-      Date.now() < Date.parse(BARE_VERIFIED_CUTOVER + 'T00:00:00Z'),
-      'the bare VERIFIED cutover has passed: make claims/bare-verified an error, in a release with notes',
-    ).toBe(true)
+  it('offers every run when the claim names no kind, or more than one run fits', () => {
+    const one = addressed('pnpm test', 'Tests 71 passed (71)', 'abc1234')
+    const two = addressed('pnpm test --shard 2', 'Tests 12 passed (12)', 'abc1234')
+    const md = '**Claim**: the suite passes.\n**Grounding**: VERIFIED\n\n' + one.block + '\n\n' + two.block + '\n'
+    const fix = lint(md).find((f) => f.code === 'claims/bare-verified')!.fix!
+    expect(fix).toBe('mark the claim UNVERIFIED, or cite one of these runs as VERIFIED[<id>]: ' + one.id + ', ' + two.id)
+  })
+
+  it('has no block to stand beside: an id-less artifact fence is an ordinary code block', () => {
+    const md = '**Claim**: the suite passes.\n**Grounding**: VERIFIED\n\n' + LEGACY_FENCE
+    expect(lint(md).find((f) => f.code === 'claims/bare-verified')!.fix).toBe(
+      'mark the claim UNVERIFIED, or gather evidence and cite a run from it',
+    )
   })
 })
 

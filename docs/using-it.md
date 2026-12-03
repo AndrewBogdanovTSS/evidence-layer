@@ -215,7 +215,7 @@ looking at.
 | `claims/kind-mismatch` | a lint claim cites a test run, or the like | cite the run the claim is about |
 | `claims/unclaimed-result` | a result is stated as prose | state it as a claim, or as `UNVERIFIED` |
 | `claims/provenance-unchecked` | blocks are cited, and neither `--seal` nor `--bundle` was given | pass `--seal` locally, `--bundle` in CI |
-| `claims/bare-verified` | `VERIFIED` with no id | cite the id; an error in the first release after 2026-12-06 |
+| `claims/bare-verified` | `VERIFIED` with no id - an error | cite the id the run has in the bundle |
 | `receipt/absent` | the review has claims and no Access Receipt | copy the bundle's suggested receipt |
 | `receipt/wrong-base` | the base is not the merge-base with the target branch | fetch the target branch and take the bundle's receipt |
 | `bundle/not-gathered` | the cited block is not in CI's bundle | the review was not written from that bundle |
@@ -238,8 +238,8 @@ switched on before its report is clean teaches people to route around it.
 | the gate, on `unverifiable` | a message | `--strict`: blocks, and both of the above |
 
 Pass the gate's flags to `init`, which writes them into the hooks. `--strict`
-on `claims` is what turns a result stated as prose, a bare `VERIFIED` and
-unchecked provenance into failures; it is a reasonable setting for CI well
+on `claims` is what turns a result stated as prose and unchecked provenance
+into failures (a bare `VERIFIED` is one already, since 0.22.0); it is a reasonable setting for CI well
 before it is one for the gate.
 
 ## Every week: read the journal

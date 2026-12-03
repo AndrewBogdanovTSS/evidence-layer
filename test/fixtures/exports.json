@@ -2,8 +2,6 @@
   "note": "The names this package exports, per entry point. Adding one is a decision: add it here in the same commit. Removing one is a breaking change: see docs/compatibility.md.",
   ".": [
     "ARTIFACT_ID_RE",
-    "ARTIFACT_WINDOW",
-    "BARE_VERIFIED_CUTOVER",
     "CODES",
     "EXIT",
     "GRADES",
@@ -15,6 +13,7 @@
     "LARGE_UNTRACKED_BYTES",
     "REACHABILITY_CAVEAT",
     "REPORT_SCHEMA",
+    "RETIRED_CODES",
     "RUNS_KEPT",
     "SHOTGUN_THRESHOLD",
     "STOPPED_VALUES",

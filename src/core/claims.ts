@@ -8,18 +8,15 @@
  * one token to write and nothing checks it. Anything a writer can satisfy for
  * free carries no information.
  *
- * VERIFIED comes in two forms:
- *
- *   - `VERIFIED[tests-a3f91c]` - addressed. The tag names the exact artifact it
- *     rests on, and this resolves that id anywhere in the document, checks it
- *     was collected at the commit the review claims to be about, and refuses to
- *     let two unrelated claims share one artifact silently.
- *   - bare `VERIFIED` - legacy. Falls back to the original proximity check (an
- *     artifact block within 15 lines) and adds a warning recommending the
- *     addressed form. Proximity alone has a real gap: a block copied to the
- *     wrong place still passes it, because it confirms *a* block is nearby, not
- *     that it is *the* block the claim is about. A warning until
- *     `BARE_VERIFIED_CUTOVER`, after which the next release makes it an error.
+ * VERIFIED names its artifact: `VERIFIED[tests-a3f91c]`. This resolves that id
+ * anywhere in the document, checks it was collected at the commit the review
+ * claims to be about, and refuses to let two unrelated claims share one
+ * artifact silently. Bare `VERIFIED` is an error (`claims/bare-verified`).
+ * Until 0.22.0 it fell back to proximity - an artifact block within fifteen
+ * lines below it - with a warning, and that had a real gap: a block copied to
+ * the wrong place still passed, because proximity confirms *a* block is
+ * nearby, not that it is *the* block the claim is about. The cutover was set
+ * for 2026-12-06 by DEC-0002 and held by a dated test until a release made it.
  *
  * DOCUMENTED must cite something, and when the caller lists the repository's
  * files (`LintOptions.paths`), a file it cites in backticks must be one of them:
@@ -78,20 +75,6 @@ import type { CodedFinding } from './codes'
 import { admitsFailure, evaluatePredicates, parsePredicates, suggestPredicates } from './predicates'
 import type { Predicate } from './predicates'
 import { suggestedClaim } from './skeleton'
-
-/** How far below a legacy (unaddressed) VERIFIED tag its artifact block is allowed to sit. */
-export const ARTIFACT_WINDOW = 15
-
-/**
- * The day bare `VERIFIED` stops being a warning. Set by DEC-0002 in 2026-09,
- * and kept here rather than only in that record, which was archived: a
- * cutover nothing in the code knows about is a date nobody acts on. The
- * first release on or after it makes `claims/bare-verified` an error -
- * `test/claims.test.ts` fails from this date until one does, which is the
- * clock. Not read at runtime: the same version must give the same verdict on
- * the same review, whatever day it runs.
- */
-export const BARE_VERIFIED_CUTOVER = '2026-12-06'
 
 /** A single artifact id is allowed to back this many claims before it is a warning, not a pass. */
 export const SHOTGUN_THRESHOLD = 2
@@ -732,9 +715,6 @@ export function lintClaims(markdown: string, file: string, opts: LintOptions = {
     return null
   }
 
-  // Legacy proximity mode may still consume an artifact positionally, so two
-  // unaddressed VERIFIED tags cannot silently share one block either.
-  const consumedByPosition = new Set<number>()
   // Addressed mode: how many claims point at each id, for the shotgun check.
   const idUsage = new Map<string, { count: number; lastLine: number }>()
 
@@ -868,42 +848,18 @@ export function lintClaims(markdown: string, file: string, opts: LintOptions = {
     }
 
     if (claim.grade === 'VERIFIED') {
-      const idx = artifacts.findIndex(
-        (a, i) => !consumedByPosition.has(i) && a.start > gradeLine && a.start - gradeLine <= ARTIFACT_WINDOW,
-      )
-      if (idx === -1) {
-        findings.push({
-          level: 'error',
-          code: 'claims/no-nearby-artifact',
-          claim: claim.text,
-          detail: 'VERIFIED, but no valid artifact block within ' + ARTIFACT_WINDOW + ' lines',
-          fix: fixes.orCite(),
-          ...where,
-        })
-        return
-      }
-      consumedByPosition.add(idx)
-      const mismatch = citedProblem(artifacts[idx]!, claimText, claim.inline, opts.expectedHeadSha)
-      if (mismatch) {
-        findings.push({ ...mismatch, detail: 'VERIFIED ' + mismatch.detail, claim: claim.text, ...where })
-        return
-      }
+      // A run of the kind the sentence names is what the writer was most
+      // likely standing beside - offered only when there is exactly one, for
+      // the reason the unknown-id fix gives.
+      const sameKind = fixes.ofKind(kindsNamed(claimText), opts.expectedHeadSha)
       findings.push({
-        level: 'pass',
-        code: 'claims/verified-nearby',
-        claim: claim.text,
-        detail: 'VERIFIED by `' + artifacts[idx]!.command + '` (exit ' + artifacts[idx]!.exitCode + ')',
-        ...where,
-      })
-      findings.push({
-        level: 'warning',
+        level: 'error',
         code: 'claims/bare-verified',
         claim: claim.text,
         detail:
-          'bare VERIFIED only confirms a block is nearby, not that it is the block this claim is about - ' +
-          'use VERIFIED[id] instead. Bare VERIFIED becomes an error in the first evidence-layer release on or after ' +
-          BARE_VERIFIED_CUTOVER,
-        ...(artifacts[idx]!.id !== undefined && { fix: fixes.grounding(artifacts[idx], claim.inline) }),
+          'bare VERIFIED names no artifact, so nothing says which run backs the claim - write VERIFIED[<id>] ' +
+          'with the id of the run it rests on',
+        fix: (sameKind.length === 1 ? fixes.grounding(sameKind[0], claim.inline) : undefined) ?? fixes.orCite(),
         ...where,
       })
       return
@@ -1044,10 +1000,7 @@ export function lintClaims(markdown: string, file: string, opts: LintOptions = {
 
 function groupById(artifacts: ArtifactBlock[]): Map<string, ArtifactBlock[]> {
   const groups = new Map<string, ArtifactBlock[]>()
-  for (const a of artifacts) {
-    if (!a.id) continue
-    groups.set(a.id, [...(groups.get(a.id) ?? []), a])
-  }
+  for (const a of artifacts) groups.set(a.id, [...(groups.get(a.id) ?? []), a])
   return groups
 }
 
@@ -1061,7 +1014,7 @@ interface Fixes {
   ofKind(kinds: string[], commit: string | undefined): ArtifactBlock[]
   /** The claim and grounding the run backs, as replacement lines - `undefined` for a run that backs none. */
   ready(block: ArtifactBlock, inline: boolean | undefined): string | undefined
-  /** The grounding line citing the run with its own predicates - `undefined` for a block with no id. */
+  /** The grounding line citing the run with its own predicates - `undefined` when there is no run. */
   grounding(block: ArtifactBlock | undefined, inline: boolean | undefined): string | undefined
   /** The fix when no one run fits: say less, or cite one of these runs (default: every run that backs a claim). */
   orCite(blocks?: ArtifactBlock[]): string
@@ -1077,13 +1030,13 @@ interface Fixes {
  */
 function fixer(resolvable: ArtifactBlock[], suggestable: ArtifactBlock[]): Fixes {
   const runs = new Map<string, { block: ArtifactBlock; copy: boolean }>()
-  for (const block of resolvable) if (block.id && !runs.has(block.id)) runs.set(block.id, { block, copy: false })
-  for (const block of suggestable) if (block.id && !runs.has(block.id)) runs.set(block.id, { block, copy: true })
-  const backsAClaim = (block: ArtifactBlock): boolean => block.id !== undefined && suggestedClaim({ ...block, id: block.id }) !== null
+  for (const block of resolvable) if (!runs.has(block.id)) runs.set(block.id, { block, copy: false })
+  for (const block of suggestable) if (!runs.has(block.id)) runs.set(block.id, { block, copy: true })
+  const backsAClaim = (block: ArtifactBlock): boolean => suggestedClaim(block) !== null
   // A run from `suggestFrom` is not in the checked text, so citing it there
   // means copying its block in as well.
   const copy = (block: ArtifactBlock): string =>
-    runs.get(block.id!)?.copy ? ', and copy the ' + block.id + ' block from the evidence bundle into the review unedited' : ''
+    runs.get(block.id)?.copy ? ', and copy the ' + block.id + ' block from the evidence bundle into the review unedited' : ''
   const replace = (what: string, block: ArtifactBlock, lines: string[]): string =>
     'replace ' + what + ' with the line' + (lines.length > 1 ? 's' : '') + ' below' + copy(block) + ' - or mark the claim UNVERIFIED:\n' + lines.join('\n')
   const tag = (block: ArtifactBlock): string => 'VERIFIED[' + block.id + ': ' + suggestPredicates(block) + ']'
@@ -1095,8 +1048,7 @@ function fixer(resolvable: ArtifactBlock[], suggestable: ArtifactBlock[]): Fixes
         .map((r) => r.block)
         .filter((b) => backsAClaim(b) && kinds.includes(artifactKind(b)) && (!commit || !b.commit || commit.startsWith(b.commit))),
     ready: (block, inline) => {
-      if (block.id === undefined) return undefined
-      const pair = suggestedClaim({ ...block, id: block.id })
+      const pair = suggestedClaim(block)
       if (!pair) return undefined
       // A claim found inline has no Grounding line of its own: its sentence and tag are one cell.
       return inline
@@ -1104,11 +1056,11 @@ function fixer(resolvable: ArtifactBlock[], suggestable: ArtifactBlock[]): Fixes
         : replace('the claim and its grounding', block, [pair.claim, pair.grounding])
     },
     grounding: (block, inline) => {
-      if (block?.id === undefined) return undefined
+      if (block === undefined) return undefined
       return inline ? replace('the tag', block, [tag(block)]) : replace('the grounding', block, ['**Grounding**: ' + tag(block)])
     },
     orCite: (blocks) => {
-      const ids = (blocks ?? [...runs.values()].map((r) => r.block)).filter(backsAClaim).map((b) => b.id!)
+      const ids = (blocks ?? [...runs.values()].map((r) => r.block)).filter(backsAClaim).map((b) => b.id)
       return ids.length > 0
         ? 'mark the claim UNVERIFIED, or cite one of these runs as VERIFIED[<id>]: ' + ids.join(', ')
         : 'mark the claim UNVERIFIED, or gather evidence and cite a run from it'
@@ -1133,7 +1085,7 @@ const DOWNGRADED = new Set<string>([
   'claims/failing-run',
   'claims/count-mismatch',
   'claims/predicate-unmet',
-  'claims/no-nearby-artifact',
+  'claims/bare-verified',
   'claims/uncited',
   'claims/cited-file-missing',
   'claims/short-chain',

@@ -89,21 +89,21 @@ describe('exit line grammar', () => {
   })
 
   it.each<StopReason>(['timeout', 'overflow', 'killed SIGKILL'])('round-trips %s through the parser', (stopped) => {
-    const [block] = findArtifactBlocks(formatArtifact('pnpm typecheck', 'partial', 124, { stopped }).split('\n'))
+    const [block] = findArtifactBlocks(formatArtifact('pnpm typecheck', 'partial', 124, { id: 'types-a3f91c', stopped }).split('\n'))
     expect(block?.stopped).toBe(stopped)
     expect(block?.exitCode).toBe(124)
   })
 
   it('leaves `stopped` absent on a plain exit line', () => {
-    expect(findArtifactBlocks(formatArtifact('pnpm test', 'ok', 0).split('\n'))[0]).not.toHaveProperty('stopped')
+    expect(findArtifactBlocks(formatArtifact('pnpm test', 'ok', 0, { id: 'tests-a3f91c' }).split('\n'))[0]).not.toHaveProperty('stopped')
   })
 
   it('rejects a reason it does not know rather than guessing at it', () => {
-    expect(findArtifactBlocks([F + 'artifact', '$ pnpm test', 'ok', 'exit: 0 (probably fine)', F])).toHaveLength(0)
+    expect(findArtifactBlocks([F + 'artifact:tests-a3f91c', '$ pnpm test', 'ok', 'exit: 0 (probably fine)', F])).toHaveLength(0)
   })
 
   it('exposes the quoted output between the command line and the exit line', () => {
-    const [block] = findArtifactBlocks([F + 'artifact', '', '$ pnpm test', 'line one', '', 'line two', 'exit: 0', '', F])
+    const [block] = findArtifactBlocks([F + 'artifact:tests-a3f91c', '', '$ pnpm test', 'line one', '', 'line two', 'exit: 0', '', F])
     expect(block?.output).toBe('line one\n\nline two')
   })
 })
@@ -215,11 +215,6 @@ describe('outcome rules in lintClaims', () => {
 
   it('never asks a whole-project command for a summary', () => {
     expect(outcomeProblem({ command: 'pnpm typecheck', output: '', exitCode: 0 }, 'Typecheck passes.', { requireWorkSummary: true })).toBeNull()
-  })
-
-  it('applies the same rules to a bare VERIFIED', () => {
-    const md = ['**Claim**: Tests pass.', '**Grounding**: VERIFIED', '', formatArtifact('pnpm test', 'FAIL', 1)].join('\n')
-    expect(errorsOf(md).some((e) => e.detail.includes('exited 1'))).toBe(true)
   })
 })
 
