@@ -106,8 +106,19 @@ describe('the checks themselves, reached through the executable', () => {
     expect(cli(['claims', join(dir, 'nothing-here.md')]).status).toBe(2)
   })
 
-  it('still answers to the colon-separated names this package shipped with', () => {
-    expect(cli(['check:claims', join(dir, 'backed.md')]).status).toBe(0)
+  // The colon-separated names this package shipped with went in 0.22.0. A
+  // script still calling one is bad usage, and is told the name to call.
+  it.each([
+    ['check:claims', 'claims'],
+    ['check:receipt', 'receipt'],
+    ['ci:summary', 'ci-summary'],
+    ['check:all', 'governance'],
+    ['journal:report', 'journal report'],
+    ['journal:tag', 'journal tag'],
+  ])('no longer answers to %s, and names %s instead', (old, now) => {
+    const result = cli([old, join(dir, 'backed.md')])
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('`' + old + '` was removed in 0.22.0 - call `evidence-layer ' + now + '`')
   })
 
   it('runs governance against a repository it has never seen', () => {

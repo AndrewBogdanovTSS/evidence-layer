@@ -42,8 +42,6 @@ export interface SkeletonArtifact {
    * on its own. Written onto the artifact's exit line.
    */
   stopped?: StopReason
-  /** @deprecated Since 0.4.0 - pass `stopped: 'timeout'`. Still honoured. */
-  timedOut?: boolean
 }
 
 /** How a skeleton is laid out - the claims and quotes in it are the same either way. */
@@ -183,16 +181,15 @@ export function generateClaimSkeleton(artifacts: SkeletonArtifact[], options: Sk
   const seen = new Set<string>()
   for (const a of artifacts) {
     if (seen.has(a.id)) continue
-    const stopped = a.stopped ?? (a.timedOut ? 'timeout' : undefined)
-    const ready = suggestedClaim({ ...a, stopped })
+    const ready = suggestedClaim(a)
     if (!ready) continue
     seen.add(a.id)
-    const block = formatArtifact(a.command, a.output, a.exitCode, { id: a.id, commit: a.commit, stopped })
+    const block = formatArtifact(a.command, a.output, a.exitCode, { id: a.id, commit: a.commit, stopped: a.stopped })
     parts.push(
       ready.claim,
       ready.grounding,
       '',
-      options.fold ? foldDetails(artifactSummary(a.command, block, a.exitCode, stopped), block) : block,
+      options.fold ? foldDetails(artifactSummary(a.command, block, a.exitCode, a.stopped), block) : block,
       '',
     )
   }

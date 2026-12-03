@@ -182,7 +182,8 @@ still read, so existing reviews keep verifying.
 
 The colon-separated names these checks had before they were a package
 (`check:claims`, `check:receipt`, `ci:summary`, `journal:report`,
-`journal:tag`) still work as aliases.
+`journal:tag`) were removed in 0.22.0; calling one exits 2 and names the
+command to call instead.
 
 Gathering is deliberately **not** a subcommand. It runs whatever your project's
 own commands are, at your project's own gates and timeouts, so it is a library
@@ -776,7 +777,7 @@ own checks and then checks that something actually runs them - an invariant no
 git hook or CI workflow reaches is a finding, because a rule with no trigger is
 decoration.
 
-The suite is **687 tests** across **46 files**, and that sentence is checked
+The suite is **692 tests** across **46 files**, and that sentence is checked
 too - `check:docs` runs the suite and compares. Change the number and watch it
 fail; a check nobody has seen fail is indistinguishable from a check that
 cannot fail.

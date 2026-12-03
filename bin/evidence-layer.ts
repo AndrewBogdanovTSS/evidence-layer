@@ -7,11 +7,13 @@
  * generic names in every consuming project's `node_modules/.bin`, and none of
  * those names says who is making the claim.
  *
- * The colon-separated aliases (`check:claims`, `journal:report`, ...) are the
- * script names this package used while it lived inside another repository.
- * They are kept because a migration that breaks every consumer's `package.json`
- * on the same day it changes their install path makes the honest upgrade more
- * expensive than pinning the old copy forever.
+ * The colon-separated names (`check:claims`, `journal:report`, ...) were the
+ * script names this package used while it lived inside another repository,
+ * kept as aliases so the move did not break every consumer's `package.json`
+ * on the day it changed their install path. They went in 0.22.0. A script
+ * still calling one exits 2 and is told the name to call instead - a
+ * lookup that only produces an error message, so it cannot drift into a
+ * second way in.
  *
  * Each command is loaded only when it is the one asked for. An agent's hook
  * starts this executable on every tool call, and a hook that paid to load
@@ -66,14 +68,16 @@ const COMMANDS: Record<string, Loader> = {
   governance,
   hook,
   init,
-  // The names these checks had as scripts in the repository this package was
-  // extracted from. Same functions, no second implementation to drift.
-  'check:claims': claims,
-  'check:receipt': receipt,
-  'ci:summary': ciSummary,
-  'check:all': governance,
-  'journal:report': journalReport,
-  'journal:tag': journalTag,
+}
+
+/** The aliases removed in 0.22.0, and what to call instead. */
+const REMOVED: Record<string, string> = {
+  'check:claims': 'claims',
+  'check:receipt': 'receipt',
+  'ci:summary': 'ci-summary',
+  'check:all': 'governance',
+  'journal:report': 'journal report',
+  'journal:tag': 'journal tag',
 }
 
 /** `journal` is the only command with subcommands, so it is resolved separately rather than flattened into a two-word lookup table. */
@@ -110,6 +114,11 @@ async function main(): Promise<void> {
 
   const load = COMMANDS[command]
   if (!load) {
+    const now = REMOVED[command]
+    if (now !== undefined) {
+      console.error('`' + command + '` was removed in 0.22.0 - call `evidence-layer ' + now + '` instead')
+      process.exit(EXIT.usage)
+    }
     console.error('unknown command: ' + command + '\n')
     console.log(HELP.trim())
     process.exit(EXIT.usage)
