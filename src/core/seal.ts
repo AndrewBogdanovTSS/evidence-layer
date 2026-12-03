@@ -56,12 +56,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { artifactKind, fencedLineNumbers, findArtifactBlocks } from './artifact'
 import type { ArtifactBlock, FencedBlock, StopReason } from './artifact'
 import { findClaims } from './claims'
 import type { CodedFinding } from './codes'
 import { isRecord } from './json'
+import { realish } from './paths'
 import { git, gitCapture } from './proc'
 
 /** Untracked files above this are compared by size and mtime, not hashed into the tree. */
@@ -92,10 +93,21 @@ export function stateDir(repo: string): string | null {
   return path === null ? null : resolve(repo, path)
 }
 
-/** A path as git names it relative to the top level - forward slashes, no `./` - or `null` when it lies outside. */
-function rootRelative(root: string, cwd: string, path: string): string | null {
-  const absolute = isAbsolute(path) ? path : resolve(cwd, path)
-  const rel = relative(root, absolute)
+/**
+ * A path as git names it relative to the top level - forward slashes, no `./`
+ * - or `null` when it lies outside.
+ *
+ * `realRoot` is the top level through `realish`, and the path's directory goes
+ * through it too: git names the top level with symlinks resolved and Windows
+ * long names, while the path may come from a symlinked or 8.3 working
+ * directory, and compared as written a review inside the repository reads as
+ * outside it - so it is never excluded, and writing it moves the fingerprint.
+ * The directory only, not the file: a review that is itself a symlink is still
+ * the path git lists, not the file it points to.
+ */
+function rootRelative(realRoot: string, cwd: string, path: string): string | null {
+  const absolute = resolve(cwd, path)
+  const rel = relative(realRoot, join(realish(dirname(absolute)), basename(absolute)))
   // Outside the repository: `../` up and out, or - across Windows drives,
   // where `relative` has no way up - the other path returned whole.
   if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return null
@@ -112,7 +124,8 @@ export function toRootRelative(repo: string, paths: string[], cwd = repo): strin
   if (!root) return paths
   // A path outside the repository is not part of the source surface anyway,
   // and git refuses to be handed one.
-  const inside = paths.map((p) => rootRelative(root, cwd, p)).filter((p) => p !== null)
+  const realRoot = realish(root)
+  const inside = paths.map((p) => rootRelative(realRoot, cwd, p)).filter((p) => p !== null)
   return [...new Set(inside)].sort()
 }
 
@@ -165,7 +178,8 @@ export function sourceFingerprint(repo: string, excluded: string[] = [], root = 
     return { unverifiable: 'the index has unresolved conflicts' }
   }
 
-  const skip = new Set(excluded.map((p) => rootRelative(root, repo, p)).filter((p) => p !== null))
+  const realRoot = realish(root)
+  const skip = new Set(excluded.map((p) => rootRelative(realRoot, repo, p)).filter((p) => p !== null))
   const untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], root, 60_000)
   if (untracked.exitCode !== 0) return { unverifiable: 'could not list untracked files: ' + untracked.stderr.trim() }
   const largeUntracked: LargeUntracked[] = []

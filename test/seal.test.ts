@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { artifactId, formatArtifact } from '../src/core/artifact'
 import { gatherEvidence } from '../src/core/gather'
@@ -22,6 +22,7 @@ import {
 } from '../src/core/seal'
 import type { EarlierRuns, Run, SourceFingerprint } from '../src/core/seal'
 import { sh } from './helpers/git'
+import { budget } from './helpers/budget'
 
 function repo(files: Record<string, string> = { 'src/a.js': 'a\n' }, commit = true): string {
   const dir = mkdtempSync(join(tmpdir(), 'el-seal-'))
@@ -70,6 +71,21 @@ describe('paths outside the repository', () => {
     expect(toRootRelative(dir, [elsewhere, join(dir, 'review.md')], dir)).toEqual(['review.md'])
     const result = sourceFingerprint(dir, [elsewhere, 'review.md'])
     expect(result).toHaveProperty('fingerprint')
+  })
+
+  it('are inside it when the repository is reached by another spelling of its path', () => {
+    // Git names the top level with symlinks resolved and Windows long names;
+    // a working directory can hold a symlink (macOS's /var) or an 8.3 short
+    // name (C:\Users\RUNNER~1). A link to the repository makes the same
+    // mismatch on every platform - a junction, which Windows allows without
+    // privileges and POSIX ignores as a type.
+    const dir = repo()
+    const link = dir + '-link'
+    symlinkSync(dir, link, 'junction')
+    expect(toRootRelative(link, [join(link, 'review.md')], link)).toEqual(['review.md'])
+    const gathered = fp(link).treeId
+    writeFileSync(join(link, 'review.md'), '# review\n')
+    expect(fp(link).treeId).toBe(gathered)
   })
 })
 
@@ -129,7 +145,12 @@ describe('sourceFingerprint', () => {
     const wt = dir + '-wt'
     sh(dir, 'worktree', 'add', '-q', wt)
     expect(readFileSync(join(wt, '.git'), 'utf8')).toMatch(/^gitdir: /)
-    expect(stateDir(wt)).toBe(join(dir, '.git', 'worktrees', basename(wt), 'evidence-layer'))
+    // Through `realpathSync.native`: git answers with an absolute path in its
+    // own spelling, which on Windows is long names where `tmpdir()` has short.
+    const state = stateDir(wt)
+    expect(state && join(realpathSync.native(dirname(state)), basename(state))).toBe(
+      join(realpathSync.native(join(dir, '.git', 'worktrees', basename(wt))), 'evidence-layer'),
+    )
     expect(fp(wt).treeId).toBe(fp(dir).treeId)
   })
 })
@@ -553,7 +574,7 @@ describe('gatherEvidence - what it calls the change', () => {
     const current = readCurrentRun(dir)
     expect('run' in current && current.run.seal).toMatchObject({ gatherCommand: 'make evidence', base: 'HEAD' })
     expect(readFileSync(out, 'utf8')).toContain('timed out before reporting a result')
-  }, 30_000)
+  }, budget(30_000))
 
   it('names the configured gather command, and prints each artifact block once', async () => {
     const dir = repo({ 'src/a.js': 'a\n', 'package.json': JSON.stringify({ scripts: { evidence: 'node gather.js' } }) })
