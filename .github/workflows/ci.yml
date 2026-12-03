@@ -79,7 +79,13 @@ jobs:
   # while every leg here was green, so a red local run said nothing about the
   # change being pushed. Not the whole matrix on Windows - what differs there
   # is the platform, not the Node.
+  #
+  # Named by hand, because the branch ruleset requires checks by name: with
+  # `os` in the matrix, GitHub would call the Linux legs `test (ubuntu-latest,
+  # 22)`, and the required `test (22)` and `test (24)` would wait forever for
+  # a job that no longer reports under them.
   test:
+    name: ${{ matrix.os == 'windows-latest' && format('test (windows, {0})', matrix.node) || format('test ({0})', matrix.node) }}
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:
