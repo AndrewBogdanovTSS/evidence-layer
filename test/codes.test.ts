@@ -48,6 +48,17 @@ describe('the reason-code registry', () => {
   })
 })
 
+// The reviews written to pass are held to passing, through the CLI the way a
+// reader runs them - with the repository's files listed, so a citation is
+// resolved too. Nothing else runs `claims` over the demo's good receipt: it
+// failed on its own `path:line` citations for a release before anyone saw.
+describe('the reviews that pass on purpose', () => {
+  it.each(['demo/reviews/good-receipt.md', 'examples/plain-node-project/reviews/good-claims.md'])('%s exits 0', (review) => {
+    const run = cli('claims', review)
+    expect(run.status, run.stdout + run.stderr).toBe(0)
+  })
+})
+
 // An exit code alone would let a fixture fail for some other reason than the
 // one it is named for, and nobody would notice the rule it shows had stopped
 // firing. So each is held to the codes it exists to show, and to nothing else.
