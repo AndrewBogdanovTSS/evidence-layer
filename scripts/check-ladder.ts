@@ -23,7 +23,13 @@
  * Why the clone check is written here rather than installed: the off-the-shelf
  * detector tried first (jscpd 4.3) matches exact token sequences, and the copy
  * an agent actually writes renames its parameters - tested, missed. The parser
- * is TypeScript's own, already a devDependency, so nothing new is installed.
+ * is TypeScript's own. TypeScript 7, the `tsc` this repository typechecks
+ * with, no longer ships an in-process parser: its replacement is `unstable`
+ * and parses through the native compiler from files on disk, and this script
+ * parses blobs read from git. So the parser comes from
+ * `@typescript/typescript6`, the package Microsoft publishes for tools that
+ * still need the classic API beside TypeScript 7, rather than from a port to
+ * an API that says it will change.
  *
  * 3. **The miss.** A `fix:` commit says which review let its bug through -
  *    `Missed-By: <review or PR>`, or `Missed-By: none` - or it is a warning.
@@ -44,7 +50,7 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import { exitCodeFor, formatOf, help, isFixCommit, parseArgs, printFindings, readMissedBy, usage } from '../src/index'
 import type { Finding } from '../src/index'
 
