@@ -56,17 +56,28 @@ interface Pkg {
  * Dependencies referenced only as a config flag to another tool, never by
  * name - `tsdown.config.ts` turns `arethetypeswrong` on as `attw: { ... }`,
  * an abbreviation that never contains the package's actual name, so no text
- * search would find it. The flag is matched as the option's name alone: it
- * was `attw: true` until the build set a level, and the exemption went stale
- * on a change to its value that kept the dependency in use. Checked against the flag actually being present in
- * the named file, not an unconditional pass, so removing the flag makes the
+ * search would find it. Checked against the flag actually being set in the
+ * named file, not an unconditional pass, so removing the flag makes the
  * dependency reportable again rather than silently exempt forever.
+ *
+ * The flag is a pattern, not a literal: it was `attw: true` until the build
+ * set a level, and a literal went stale on a change to the value that kept the
+ * dependency in use. Matching the option's name alone was rejected too - it
+ * passes `attw: false`, the one value that does mean the dependency is
+ * unused. So it is the name at the start of a line (a commented-out option
+ * does not count) followed by `true` or an options object, which is how tsdown
+ * turns it on.
  */
-const KNOWN_INDIRECT: Record<string, { file: string; flag: string }> = {
-  '@arethetypeswrong/core': { file: 'tsdown.config.ts', flag: 'attw:' },
+const KNOWN_INDIRECT: Record<string, { file: string; flag: RegExp; shown: string }> = {
+  '@arethetypeswrong/core': {
+    file: 'tsdown.config.ts',
+    flag: /^\s*attw:\s*(?:true\b|\{)/m,
+    shown: '`attw: true` or `attw: { ... }`',
+  },
 }
 
-function checkDependency(name: string, repo: string, corpus: string): Finding {
+/** Exported for the test; `main` below is the only caller in the script. */
+export function checkDependency(name: string, repo: string, corpus: string): Finding {
   const claim = '`' + name + '` is referenced somewhere in this repository'
 
   if (name.startsWith('@types/')) {
@@ -81,9 +92,9 @@ function checkDependency(name: string, repo: string, corpus: string): Finding {
     } catch {
       // fall through - reported as not found below, same as any other miss
     }
-    return flagFile.includes(known.flag)
-      ? { level: 'pass', claim, detail: 'set via `' + known.flag + '` in ' + known.file + ', not imported by name' }
-      : { level: 'warning', claim, detail: 'expected `' + known.flag + '` in ' + known.file + ' - the exemption no longer applies' }
+    return known.flag.test(flagFile)
+      ? { level: 'pass', claim, detail: 'set via ' + known.shown + ' in ' + known.file + ', not imported by name' }
+      : { level: 'warning', claim, detail: 'expected ' + known.shown + ' in ' + known.file + ' - the exemption no longer applies' }
   }
 
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -148,4 +159,6 @@ function main(): void {
   process.exit(exitCodeFor(findings))
 }
 
-main()
+// Run only as the script, so the test can import `checkDependency` without
+// the check running and exiting the test process.
+if (process.argv[1] === fileURLToPath(import.meta.url)) main()
