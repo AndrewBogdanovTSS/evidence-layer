@@ -564,7 +564,7 @@ package's `2` (bad usage) is their "block".
 ## In CI: the GitHub Action
 
 ```yaml
-- uses: actions/checkout@v5
+- uses: actions/checkout@v7
 - uses: AndrewBogdanovTSS/evidence-layer@v0.21.0
   with:
     claims: review.md            # comma- or newline-separated
