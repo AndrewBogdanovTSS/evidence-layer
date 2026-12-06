@@ -75,9 +75,9 @@ describe('the executable package.json points at', () => {
 describe('the checks themselves, reached through the executable', () => {
   const backed = [
     '**Claim**: increment(1) returns 2.',
-    '**Grounding**: VERIFIED',
+    '**Grounding**: VERIFIED[tests-93d091]',
     '',
-    '```artifact',
+    '```artifact:tests-93d091@f8ae76a',
     '$ npm test',
     'tests 3',
     'pass 3',

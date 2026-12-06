@@ -35,10 +35,10 @@
  * them - one longer than the longest, so nothing the command printed can close
  * the block early (`fenceFor`).
  *
- * `artifact` alone (no id) is still valid - it is the pre-addressing grammar,
- * kept as a warning-only path rather than a break until bare `VERIFIED`, the
- * only thing that can cite such a block, becomes an error (`claims.ts`,
- * `BARE_VERIFIED_CUTOVER`). See
+ * `artifact` alone (no id) still parses - it is the pre-addressing grammar -
+ * but it backs nothing: bare `VERIFIED`, the only thing that can cite such a
+ * block, has been an error since `BARE_VERIFIED_CUTOVER` (`claims.ts`). It is
+ * kept readable so that error can say which block sits below the claim. See
  * `claims.ts` for how a claim references an id, and why proximity alone used
  * to be the only check: a copied-in-the-wrong-place block passed it, because
  * proximity confirms a block exists nearby, not that it is the block the claim
