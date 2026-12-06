@@ -50,9 +50,9 @@ of the names inside the braces.
 
 **Claim**: a decision record that has passed its review date is reported as
 stale rather than quietly staying green.
-**Grounding**: VERIFIED
+**Grounding**: VERIFIED[tests-690061]
 
-```artifact
+```artifact:tests-690061@f7cf753
 $ pnpm vitest run test/decision-hygiene.test.ts
  Test Files  1 passed (1)
       Tests  7 passed (7)

@@ -207,11 +207,11 @@ So the tags get checked. `VERIFIED[id]` needs an artifact carrying that exact
 id, collected at the reviewed commit - anywhere in the document, not just
 nearby, because proximity alone had a real gap: a block copied to the wrong
 place still cleared a proximity check, since that only confirms *a* block is
-nearby, not that it is *the* block the claim is about. (Bare `VERIFIED` still
-works, with a warning, until 2026-12-06 - `BARE_VERIFIED_CUTOVER` in
+nearby, not that it is *the* block the claim is about. (Bare `VERIFIED` worked,
+with a warning, until 2026-12-06 - `BARE_VERIFIED_CUTOVER` in
 `src/core/claims.ts`, set by
-[`DEC-0002`](decisions/archive/0002-evidence-layer-v2.md) - and is an error in the
-first release on or after it.) DOCUMENTED
+[`DEC-0002`](decisions/archive/0002-evidence-layer-v2.md) - and has been an error
+since 0.22.0, the first release after it.) DOCUMENTED
 needs a citation. INFERRED needs its reasoning. Language that cannot be wrong -
 "more robust", "behaves identically", "it works" - needs a stated effect or an
 explicit UNVERIFIED. One artifact backing more than two claims is a warning:

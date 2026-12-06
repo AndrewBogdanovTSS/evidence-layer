@@ -18,8 +18,9 @@
  *     artifact block within 15 lines) and adds a warning recommending the
  *     addressed form. Proximity alone has a real gap: a block copied to the
  *     wrong place still passes it, because it confirms *a* block is nearby, not
- *     that it is *the* block the claim is about. A warning until
- *     `BARE_VERIFIED_CUTOVER`, after which the next release makes it an error.
+ *     that it is *the* block the claim is about. An error since
+ *     `BARE_VERIFIED_CUTOVER`: the proximity check still runs, so the finding
+ *     can say which block below it to cite, but it no longer backs a claim.
  *
  * DOCUMENTED must cite something, and when the caller lists the repository's
  * files (`LintOptions.paths`), a file it cites in backticks - `path` or
@@ -84,13 +85,14 @@ import { suggestedClaim } from './skeleton'
 export const ARTIFACT_WINDOW = 15
 
 /**
- * The day bare `VERIFIED` stops being a warning. Set by DEC-0002 in 2026-09,
+ * The day bare `VERIFIED` stopped being a warning. Set by DEC-0002 in 2026-09,
  * and kept here rather than only in that record, which was archived: a
  * cutover nothing in the code knows about is a date nobody acts on. The
- * first release on or after it makes `claims/bare-verified` an error -
- * `test/claims.test.ts` fails from this date until one does, which is the
- * clock. Not read at runtime: the same version must give the same verdict on
- * the same review, whatever day it runs.
+ * first release on or after it made `claims/bare-verified` an error;
+ * `test/claims.test.ts` was the clock that failed until one did. Kept, and
+ * exported, so the error can name the date a reader was warned about. Not
+ * read at runtime: the verdict is the version's, not the day's - the same
+ * version gives the same verdict on the same review, whatever day it runs.
  */
 export const BARE_VERIFIED_CUTOVER = '2026-12-06'
 
@@ -903,14 +905,16 @@ export function lintClaims(markdown: string, file: string, opts: LintOptions = {
         detail: 'VERIFIED by `' + artifacts[idx]!.command + '` (exit ' + artifacts[idx]!.exitCode + ')',
         ...where,
       })
+      // An error, not a warning, since the cutover. The pass above stays: the
+      // proximity check did pass, and saying so is what tells the writer the
+      // fix is one id away rather than a missing run.
       findings.push({
-        level: 'warning',
+        level: 'error',
         code: 'claims/bare-verified',
         claim: claim.text,
         detail:
           'bare VERIFIED only confirms a block is nearby, not that it is the block this claim is about - ' +
-          'use VERIFIED[id] instead. Bare VERIFIED becomes an error in the first evidence-layer release on or after ' +
-          BARE_VERIFIED_CUTOVER,
+          'use VERIFIED[id] instead. Bare VERIFIED has been an error since ' + BARE_VERIFIED_CUTOVER,
         ...(artifacts[idx]!.id !== undefined && { fix: fixes.grounding(artifacts[idx], claim.inline) }),
         ...where,
       })
@@ -1142,6 +1146,7 @@ const DOWNGRADED = new Set<string>([
   'claims/count-mismatch',
   'claims/predicate-unmet',
   'claims/no-nearby-artifact',
+  'claims/bare-verified',
   'claims/uncited',
   'claims/cited-file-missing',
   'claims/short-chain',

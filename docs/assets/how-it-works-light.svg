@@ -93,7 +93,7 @@
 <rect x="296" y="408" width="71" height="20" rx="10" fill="#cf222e" fill-opacity="0.16" stroke="#cf222e" stroke-opacity="0.75" stroke-width="1"/>
 <text x="331.5" y="422" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#cf222e" text-anchor="middle">VERIFIED</text>
 <line x1="300" y1="418" x2="363" y2="418" stroke="#cf222e" stroke-width="1.4"/>
-<text x="298" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="start">costs a deletion; claims warns</text>
+<text x="298" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="start">costs a deletion; claims fails it</text>
 <line x1="288" y1="464" x2="492" y2="464" stroke="#1f2328" stroke-opacity="0.12"/>
 <circle cx="296" cy="486" r="7" fill="#cf222e" fill-opacity="0.18" stroke="#cf222e" stroke-width="1.2"/>
 <path d="M293,483 l6,6 M299,483 l-6,6" stroke="#cf222e" stroke-width="1.6" stroke-linecap="round"/>
