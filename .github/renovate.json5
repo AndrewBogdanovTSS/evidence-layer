@@ -1,0 +1,85 @@
+// Renovate: dependency updates as pull requests, each held to the same CI as
+// any other change - the bot proposes, the suite and the checks decide.
+//
+// Read by the Renovate GitHub App, not by anything in this repository; until
+// the app is installed on it, this file does nothing. JSON5 so each rule can
+// say why it is here, as every other file in this repository does.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // `config:recommended` also brings `:ignoreModulesAndTests`, which keeps the
+  // bot out of `examples/**` and `test/**`. That is load-bearing:
+  // `examples/plain-node-project/` is a fixture, its workflow's
+  // `uses: ...evidence-layer@vX.Y.Z` is held to package.json's version by
+  // `check:docs` and rewritten by `pnpm release`, and a bot bumping it would
+  // race the release commit for the same line.
+  extends: ['config:recommended'],
+
+  // Once a week, not on every publish: a dependency update is a change to
+  // review like any other, and a steady trickle of them is noise.
+  schedule: ['before 6am on monday'],
+  timezone: 'Etc/UTC',
+
+  // A version must have been on the registry for three days before it is
+  // proposed. Most malicious publishes are found and pulled within that
+  // window; this package's own README argues against unbacked trust, and a
+  // release nobody has had time to look at is exactly that.
+  minimumReleaseAge: '3 days',
+
+  // Conventional prefix, as AGENTS.md asks of every commit. There are no
+  // runtime dependencies, so nothing Renovate proposes is a `fix:` a user
+  // would see - `chore(deps):` throughout.
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+  semanticCommitScope: 'deps',
+
+  labels: ['dependencies'],
+
+  // The transitive tree in pnpm-lock.yaml moves too; refresh it monthly
+  // rather than only when a direct dependency happens to change.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['before 6am on the first day of the month'],
+  },
+
+  packageRules: [
+    {
+      // Minor and patch updates to the dev toolchain, together: one pull
+      // request a week to read, not one per package.
+      description: 'Group non-major devDependency updates',
+      matchDepTypes: ['devDependencies'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'dev dependencies (non-major)',
+    },
+    {
+      // The actions CI uses, together - they move rarely and break together.
+      description: 'Group GitHub Actions updates',
+      matchManagers: ['github-actions'],
+      groupName: 'github actions',
+    },
+    {
+      // pnpm is pinned twice - `packageManager` in package.json (what
+      // pnpm/action-setup reads in CI) and mise.toml (what a laptop runs).
+      // Moved apart, CI and a laptop would run different pnpm.
+      description: 'Keep both pnpm pins in step',
+      matchDepNames: ['pnpm'],
+      groupName: 'pnpm',
+    },
+    {
+      // The Node versions in the workflows are claims, not stale pins:
+      // `22.0.0` is what proves `engines: >=22` holds on the first release
+      // that range admits, and the matrix legs' names are what the branch
+      // ruleset requires. They change by decision, never by a bot.
+      description: 'Leave the Node versions CI tests on alone',
+      matchManagers: ['github-actions'],
+      matchDepNames: ['node'],
+      enabled: false,
+    },
+    {
+      // `engines.node` is the support promise the matrix above checks;
+      // raising it is a breaking change for users, not an update.
+      description: 'Leave the engines range alone',
+      matchDepTypes: ['engines'],
+      enabled: false,
+    },
+  ],
+}
