@@ -33,6 +33,12 @@ const standalone = (...args: string[]) =>
  * The example as someone would have it - its own repository, evidence-layer
  * installed - made by the project's own `npm run standalone`, so the script
  * the README sends a reader to is the one these tests run on.
+ *
+ * It runs `npm install`, so every suite that makes one carries a budget of its
+ * own: the first copy in a run pays for a cold npm - 7 s on CI's Node 22 leg,
+ * against Linux's default of 5 s - and which test is first is down to order,
+ * so a budget on the one test that failed would only move the failure to
+ * whichever test comes first next time, and a new test would start without one.
  */
 function standaloneCopy(): string {
   const dir = join(mkdtempSync(join(tmpdir(), 'el-example-')), 'widget-counter')
@@ -48,7 +54,7 @@ const claims = (dir: string) => {
   return { status: res.status, findings: (JSON.parse(res.stdout) as { findings: { level: string; code: string; detail: string }[] }).findings }
 }
 
-describe('npm run standalone', () => {
+describe('npm run standalone', { timeout: budget(30_000) }, () => {
   it('makes a repository of its own, with the checkout linked in and nothing of the template left over', () => {
     const dir = standaloneCopy()
     // Inside the checkout the answer is evidence-layer's top level, which is
@@ -75,7 +81,7 @@ describe('npm run standalone', () => {
   })
 })
 
-describe('examples/plain-node-project, end to end', () => {
+describe('examples/plain-node-project, end to end', { timeout: budget(30_000) }, () => {
   it('gathers with counts, passes a review of the suggested claims, and fails it once the code changes', () => {
     const dir = standaloneCopy()
     const gathered = spawnSync(process.execPath, ['scripts/evidence.mjs', '--base', 'HEAD'], { cwd: dir, encoding: 'utf8' })
@@ -173,7 +179,7 @@ describe('examples/plain-node-project, end to end', () => {
 
 // Each test here keeps the real model out of reach: --review-skeleton, a run
 // that stops before the review job, or a stand-in `claude` first on PATH.
-describe('npm run ci:local', () => {
+describe('npm run ci:local', { timeout: budget(30_000) }, () => {
   /** A standalone copy with one commit on a branch off main - a pull request's shape. */
   function pullRequest(): string {
     const dir = standaloneCopy()
