@@ -25,6 +25,8 @@
  *     the claims the current run does back. A stop with nothing to check -
  *     no changed review, no `**Claim**:` line - is let through, and
  *     journalled as `nothing-to-check`, so it is counted rather than missing.
+ *     A result the final message states as prose is counted on the stop's
+ *     entry, and blocks it only under `strict` (DEC-0014).
  *
  * Two budgets keep a strict check from becoming a trap. A **retry episode**
  * starts at the first Stop with errors and closes at the first Stop without
@@ -46,6 +48,7 @@ import { fencedLineNumbers, findArtifactBlocks } from './artifact'
 import { findClaims, lintClaims, unclaimedResults } from './claims'
 import { formatFix } from './cli'
 import type { Finding, Level } from './cli'
+import type { UnclaimedResult } from './claims'
 import type { CodedFinding } from './codes'
 import { gateFailure, journalOutcome, levelOf } from './gate-decision'
 import type { GateDecision, GateEvent, GateOptions, GateOutcome } from './gate-decision'
@@ -67,6 +70,8 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
 /** Numbered items a reason lists. Past ten, an agent fixing them in order loses its place - the rest are counted. */
 const MAX_REASON_FINDINGS = 10
 const MAX_DETAIL = 300
+/** What a finding about the agent's final reply names as its file. */
+const FINAL_MESSAGE = 'final message'
 
 /** Decides one event. Never throws: an internal failure becomes a decision under the failure policy. */
 export function decide(event: GateEvent, opts: GateOptions = {}): GateDecision {
@@ -224,7 +229,7 @@ function formatReady(ready: SuggestedClaim[], runId: string): string[] {
  * example is a real ready claim when the current run has one, so copying it
  * is correct, and an obviously made-up one otherwise, said to be one.
  */
-function grammar(gather: GatherHow, ready: SuggestedClaim[]): string[] {
+function grammar(gather: GatherHow, ready: SuggestedClaim[], strict: boolean): string[] {
   const example = ready[0] ?? {
     claim: '**Claim**: The test suite ran 71 passing tests and reports no failures.',
     grounding: '**Grounding**: VERIFIED[tests-a3f91c: exit=0, passed>=71, failed=0]',
@@ -243,7 +248,10 @@ function grammar(gather: GatherHow, ready: SuggestedClaim[]): string[] {
       '; never make one up. The other grades: DOCUMENTED with a citation (a URL, a § section, an issue id like #12, or a file in backticks), ' +
       'INFERRED with two or more numbered steps below it, and UNVERIFIED when nothing backs the claim - which is honest, not a failure.',
     'Gather the bundle with ' + gatherWith(gather) + ' before you report, and gather again after you change code. ' +
-      'Cite artifact blocks exactly as the bundle has them. Ordinary prose is not checked; only **Claim** lines are.',
+      'Cite artifact blocks exactly as the bundle has them. ' +
+      (strict
+        ? 'In your final answer, a result stated in ordinary prose blocks the stop - "all 12 tests pass" outside a **Claim** line. Opinions and plans are not checked.'
+        : 'Ordinary prose is not checked; only **Claim** lines are.'),
   ]
 }
 
@@ -286,7 +294,7 @@ function sessionStart(event: Extract<GateEvent, { kind: 'session-start' }>, opts
         : 'The latest sealed evidence run is for another commit - gather again with ' + gatherWith(gather) + ' before citing it.'
       : 'No sealed evidence run exists in this checkout yet.'
   const text = [
-    ...grammar(gather, ready),
+    ...grammar(gather, ready, opts.strict === true),
     '',
     'Review files checked at stop: ' + reviews.join(', ') + '. ' + runHint,
     ...('run' in current && ready.length > 0 ? ['', ...formatReady(ready, current.run.seal.runId)] : []),
@@ -419,14 +427,38 @@ function checkMessage(ctx: StopContext, message: string): CodedFinding[] {
   // A chat reply carries no blocks, so an id it cites is looked up in the
   // sealed bundle - and a finding that said "this document" sent the agent
   // looking in the wrong place.
-  const findings = lintClaims(message, 'final message', {
+  const findings = lintClaims(message, FINAL_MESSAGE, {
     prose: false,
     artifactSource: bundle,
     artifactSourceName: bundle !== undefined ? 'the current sealed run' : 'the final message, and no evidence run is sealed',
     ...citablePaths(ctx.root),
   })
-  findings.push(...sealFindings(ctx, message, 'final message', { fromBundle: true }))
+  findings.push(...sealFindings(ctx, message, FINAL_MESSAGE, { fromBundle: true }))
   return findings
+}
+
+/** A list item's marker, which a sentence loses when it becomes a claim's own line. */
+const LIST_MARKER_RE = /^(?:[-*+]|\d+[.)])\s+/
+
+/**
+ * The final message's results stated as prose, as findings - made only under
+ * `strict` (DEC-0014, O4). `unverifiable`, not an error: the sentence may be
+ * true, and what is wrong is that nothing checked it. The fix carries the
+ * sentence as a claim that passes as it stands, since the pattern reads
+ * English and is sometimes wrong: a sentence it misread costs one paste.
+ */
+function proseFindings(ctx: StopContext, unclaimed: UnclaimedResult[]): CodedFinding[] {
+  return unclaimed.map(({ line, sentence }) => ({
+    level: 'unverifiable',
+    code: 'claims/unclaimed-result',
+    claim: '"' + sentence + '"',
+    detail: 'reports what a run showed outside any **Claim** line, where nothing checks it',
+    fix:
+      'replace the sentence with a claim that cites a run - gather with ' + gatherWith(ctx.gather) + ' if there is none for the code as it is - or with these lines:\n' +
+      '**Claim**: ' + sentence.replace(LIST_MARKER_RE, '') + '\n**Grounding**: UNVERIFIED',
+    file: FINAL_MESSAGE,
+    line,
+  }))
 }
 
 /**
@@ -559,7 +591,7 @@ function withGatherFix(findings: CodedFinding[], gather: GatherHow, root: string
     '` - or mark the claims UNVERIFIED'
   return findings.map((f) =>
     f.level !== 'pass' && GATHER_CODES.has(f.code) && (f.fix === undefined || f.fix.startsWith('gather'))
-      ? { ...f, fix: f.code === 'seal/stale' && f.file !== undefined && f.file !== 'final message' ? restamped(f.file) : fix }
+      ? { ...f, fix: f.code === 'seal/stale' && f.file !== undefined && f.file !== FINAL_MESSAGE ? restamped(f.file) : fix }
       : f,
   )
 }
@@ -637,19 +669,21 @@ function stop(event: Extract<GateEvent, { kind: 'stop' }>, opts: GateOptions): G
   const reviews = opts.reviewPaths ?? DEFAULT_REVIEWS
   const path = sessionPath(state, event.sessionId)
   const session = readSession(path)
-  // Counted on every stop's journal entry, and nothing else: no finding, no
-  // message, no block. See DEC-0014 for what it may become.
-  const unclaimed = event.message !== undefined ? unclaimedResults(event.message).map((u) => u.sentence) : []
-  const where: JournalWhere = { root, state, opts, started, unclaimed }
+  // Counted on every stop's journal entry. By default that is all: no finding,
+  // no message, no block. Under `strict` each is a finding too (DEC-0014).
+  const unclaimed = event.message !== undefined ? unclaimedResults(event.message) : []
+  const prose = opts.strict === true ? unclaimed : []
+  const where: JournalWhere = { root, state, opts, started, unclaimed: unclaimed.map((u) => u.sentence) }
   const now = () => new Date().toISOString()
 
   // What this session wrote: review files whose bytes moved since it started,
-  // and the Claim lines of its final message. Neither needs the other.
+  // and the Claim lines of its final message - under `strict`, the results it
+  // states as prose too. Neither needs the other.
   const changed =
     typeof session === 'object'
       ? reviews.filter((r) => existsSync(join(root, r)) && hashReview(root, r) !== (session.reviews[r] ?? 'absent'))
       : []
-  const message = event.message !== undefined && hasClaims(event.message) ? event.message : undefined
+  const message = event.message !== undefined && (prose.length > 0 || hasClaims(event.message)) ? event.message : undefined
   const noSnapshot = typeof session !== 'object'
 
   if (changed.length === 0 && message === undefined) {
@@ -702,14 +736,14 @@ function stop(event: Extract<GateEvent, { kind: 'stop' }>, opts: GateOptions): G
 
   const ctx = stopContext(root, state)
   const findings = withGatherFix(
-    [...changed.flatMap((r) => checkReview(ctx, r)), ...(message !== undefined ? checkMessage(ctx, message) : [])],
+    [...changed.flatMap((r) => checkReview(ctx, r)), ...(message !== undefined && hasClaims(message) ? checkMessage(ctx, message) : []), ...proseFindings(ctx, prose)],
     ctx.gather,
     root,
   )
   const level = levelOf(findings)
   const blocking: Level[] = opts.strict === true ? ['error', 'flaky', 'unverifiable'] : ['error']
   const failing = level === 'error' || (opts.strict === true && (level === 'unverifiable' || level === 'flaky'))
-  const scope = [...changed, ...(message !== undefined ? ['final message'] : [])]
+  const scope = [...changed, ...(message !== undefined ? [FINAL_MESSAGE] : [])]
   const runId = 'run' in ctx.current ? ctx.current.run.seal.runId : undefined
   const inputs = verdictInputs(ctx, changed, message, findings)
 
@@ -800,7 +834,7 @@ interface JournalWhere {
   state: string
   opts: GateOptions
   started: number
-  /** Sentences in the final reply that reported a result outside any claim. */
+  /** Sentences in the final reply that reported a result outside any claim - listed on the entry once, under their own prefix. */
   unclaimed: string[]
 }
 
@@ -824,7 +858,7 @@ function journal(
       commit: gitCapture(['rev-parse', 'HEAD'], where.root) ?? 'unborn',
       outcome: entryOutcome,
       findings: [
-        ...findings.filter((f) => f.level !== 'pass').map((f) => f.claim + ': ' + f.detail.slice(0, MAX_DETAIL)),
+        ...findings.filter((f) => f.level !== 'pass' && !(f.code === 'claims/unclaimed-result' && f.file === FINAL_MESSAGE)).map((f) => f.claim + ': ' + f.detail.slice(0, MAX_DETAIL)),
         ...where.unclaimed.map((sentence) => UNCLAIMED_PREFIX + clip(sentence, MAX_DETAIL)),
       ],
       gate: {

@@ -289,6 +289,71 @@ describe('stop - the seal', () => {
   })
 })
 
+// DEC-0014, option O4: observed by default, blocked for whoever asked for the stricter trade.
+describe('stop - a result the final message states as prose, under strict', () => {
+  const PROSE = 'Done. I ran the full test suite and all 12 tests pass.'
+  const strict: GateOptions = { strict: true }
+
+  it('blocks it, and the fix it hands over passes as it stands', () => {
+    const dir = repo()
+    start(dir)
+    const decision = stop(dir, strict, { message: PROSE })
+    expect(decision).toMatchObject({ action: 'block', outcome: 'checked', level: 'unverifiable' })
+    expect(decision.findings.map((f) => [f.code, f.level, f.file])).toEqual([['claims/unclaimed-result', 'unverifiable', 'final message']])
+    const reason = decision.action === 'block' ? decision.reason : ''
+    expect(reason).toContain('"I ran the full test suite and all 12 tests pass."')
+
+    const pasted = /\*\*Claim\*\*: .*\n\s*\*\*Grounding\*\*: UNVERIFIED/.exec(reason)![0]
+    expect(pasted).toContain('all 12 tests pass')
+    expect(stop(dir, strict, { message: 'Done.\n\n' + pasted })).toMatchObject({ action: 'allow', outcome: 'checked', level: 'pass' })
+  })
+
+  it('hands over the claims the current run backs, and one of them passes in its place', () => {
+    const dir = repo()
+    start(dir)
+    const { id } = sealTests(dir)
+    const decision = stop(dir, strict, { message: PROSE })
+    const ready = new RegExp('\\*\\*Claim\\*\\*: .*\\n\\*\\*Grounding\\*\\*: VERIFIED\\[' + id + '[^\\n]*').exec(decision.action === 'block' ? decision.reason : '')![0]
+    expect(stop(dir, strict, { message: 'Done.\n\n' + ready })).toMatchObject({ action: 'allow', level: 'pass' })
+    // A claim beside it does not cover for it: the sentence is still outside.
+    expect(stop(dir, strict, { message: ready + '\n\nLint is clean.' }).action).toBe('block')
+  })
+
+  it('leaves an opinion, a plan and a reply that names no run alone', () => {
+    const dir = repo()
+    start(dir)
+    for (const message of ['This will be hard to maintain.', 'The tests should pass once the fixture lands.', 'It works now.']) {
+      expect(stop(dir, strict, { message }), message).toMatchObject({ action: 'allow', outcome: 'nothing-to-check' })
+    }
+  })
+
+  it('takes strict to block - neither of the trades it is made of does - and spends the same retry budget', () => {
+    const dir = repo()
+    start(dir)
+    expect(stop(dir, { keepBlocking: true, failClosed: true }, { message: PROSE })).toMatchObject({ action: 'allow', outcome: 'nothing-to-check' })
+    const actions = [1, 2, 3].map(() => stop(dir, strict, { message: PROSE }).action)
+    expect(actions).toEqual(['block', 'block', 'allow'])
+    expect(stop(dir, { ...strict, keepBlocking: true }, { message: PROSE }).action).toBe('block')
+  })
+
+  it('says so when the session starts, and says prose is not checked where it is not', () => {
+    const textOf = (d: GateDecision) => (d.action === 'context' ? d.text : '')
+    expect(textOf(start(repo()))).toContain('Ordinary prose is not checked')
+    const told = textOf(start(repo(), 's1', strict))
+    expect(told).toContain('a result stated in ordinary prose blocks the stop')
+    expect(told).not.toContain('Ordinary prose is not checked')
+  })
+
+  it('journals the block with the sentence once, counted as the observation is', () => {
+    const dir = repo()
+    start(dir)
+    stop(dir, strict, { message: PROSE })
+    const [entry] = gateJournal(dir)
+    expect(entry).toMatchObject({ outcome: 'unverifiable', gate: { action: 'block', outcome: 'checked', unclaimed: 1 } })
+    expect(entry!.findings).toEqual(['unclaimed result: I ran the full test suite and all 12 tests pass.'])
+  })
+})
+
 describe('stop - claims in the final message', () => {
   it('resolves a cited id against the sealed bundle, since a chat reply carries no blocks', () => {
     const dir = repo()

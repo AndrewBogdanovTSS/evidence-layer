@@ -31,7 +31,9 @@ decision on stdout in the host's own protocol. Always exits 0.
   --review    comma-separated review files to check at stop (default: review.md)
   --fail-closed    block instead of allowing when the gate itself cannot run
   --keep-blocking  never let a retry episode run out of blocks
-  --strict    both of the above, and block on unverifiable findings too
+  --strict    both of the above, and block on unverifiable findings too, and on
+              a result the final reply states as prose ("all 12 tests pass")
+              rather than as a **Claim**
 
 Set up by \`evidence-layer init claude\` or \`evidence-layer init codex\`, or by
 the Claude Code plugin in this package's repository.

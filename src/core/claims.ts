@@ -1245,9 +1245,9 @@ export interface UnclaimedResult {
  * beyond them: "it works now" names no run and is not one; neither is a
  * question, a plan or an instruction.
  *
- * Observation, not a verdict - see DEC-0014. It is English and it is a
- * pattern over prose, so it is wrong in both directions; what it is for is
- * counting how often a result is reported where nothing checks it.
+ * It is English and it is a pattern over prose, so it is wrong in both
+ * directions: a warning in a review, a count on a stop's journal entry, and a
+ * block only at a gate set to `strict` - see DEC-0014.
  *
  * A `**Claim**:` line and everything down to the next blank line is the
  * claim's own - its grounding, its numbered chain - and is not read here.

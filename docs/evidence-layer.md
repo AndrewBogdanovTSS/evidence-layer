@@ -319,9 +319,9 @@ sentence that names no kind of run ("it works now"), or that asks, plans or
 instructs ("make sure the tests pass"), is not one; nor is what is inside
 backticks, which is a quoted path or command (`tests/clean.test.ts`), not a
 statement. It is a pattern over
-English prose and will be wrong in both directions, so it is observed, not
-enforced: whether it ever does more is
-[DEC-0014](decisions/0014-results-stated-as-prose.md)'s question.
+English prose and will be wrong in both directions, so nothing fails on it by
+default. The runtime gate counts it in a final reply, and blocks on it only
+under `--strict` ([DEC-0014](decisions/0014-results-stated-as-prose.md)).
 
 Try it on the fixtures:
 
@@ -638,7 +638,7 @@ gets switched off. Inside one retry episode it blocks at most twice, then lets
 the stop through with the errors attached; and it fails open - if it cannot
 run, the session goes on and is told why. `--keep-blocking` and
 `--fail-closed` are the stricter trade for each, and `--strict` is both, with
-`unverifiable` blocking too. A fresh clone with nothing installed is told the
+`unverifiable` blocking too, and a result the final reply states as prose. A fresh clone with nothing installed is told the
 gate is inactive and how to change that, through the hook protocol, rather
 than the hook failing where nobody reads it.
 

@@ -503,11 +503,11 @@ usage, never a pass.
 CI checks a review after a person can already read it. The gate runs the same
 checks at the moment the agent says it is done, so an unbacked "tests pass"
 stated as a claim is caught by the agent that wrote it. One stated as prose is
-not graded: the stop goes through, and the sentence is counted on the stop's
-journal entry - a warning, `claims/unclaimed-result`, when it is in a review
-file. Whether it should ever block is
-[DEC-0014](docs/decisions/0014-results-stated-as-prose.md)'s question, and
-waits on those counts:
+let through by default, and the sentence is counted on the stop's journal
+entry - a warning, `claims/unclaimed-result`, when it is in a review file.
+Under `--strict` it blocks the stop, and the reason hands the agent the same
+sentence as a claim. Whether it should block by default waits on those counts
+([DEC-0014](docs/decisions/0014-results-stated-as-prose.md)):
 
 - **When the session starts**, it shows the agent the claim grammar as a
   filled-in example rather than a template of placeholders, lists the claims
@@ -518,7 +518,7 @@ waits on those counts:
 - **When the agent stops**, it runs `claims`, `receipt` and, against the sealed
   run, provenance and freshness - over every review file the session changed
   (default `review.md`) and the `**Claim**:` lines of the agent's final reply,
-  whose ids resolve against the sealed bundle. Ordinary prose is not graded. An
+  whose ids resolve against the sealed bundle. Opinions are never graded. An
   error blocks the stop, and the agent fixes its claims from the reason: one
   numbered item per failing claim with its problem and its fix, the `--fix`
   command for a review file, and the claims the current run does back. A
@@ -533,14 +533,14 @@ later stops over the same review, run and code say nothing. Editing text does
 not reset it; a clean check closes it, and so does a stop with nothing left to
 check, which is journalled as closed without one. And the gate **fails open**:
 if it cannot run, the session continues and is told why. `--keep-blocking`,
-`--fail-closed` and `--strict` (both, and `unverifiable` blocks too) are the
-stricter trades. Every decision - including each allow that checked nothing,
+`--fail-closed` and `--strict` (both, and `unverifiable` and a result stated as
+prose block too) are the stricter trades. Every decision - including each allow that checked nothing,
 which is never recorded as a pass - goes into a journal in the checkout's git
 directory, not the committed one; `npx evidence-layer journal report
 --include-gate` counts blocks, clean stops and stops let through without a
 clean check - out of every stop it saw, including those with nothing to
 check: no changed review and no `**Claim**:` line in the final reply, which
-is where a result stated as prose lands, still unchecked - and lists the blocks nobody has tagged yet, by id, so `journal
+is where a result stated as prose lands by default, unchecked - and lists the blocks nobody has tagged yet, by id, so `journal
 tag <id> real|false --gate` marks one without reading the journal. The id is
 never in the reason the agent reads: the blocked party does not grade its own
 blocks.
@@ -810,7 +810,7 @@ own checks and then checks that something actually runs them - an invariant no
 git hook or CI workflow reaches is a finding, because a rule with no trigger is
 decoration.
 
-The suite is **741 tests** across **50 files**, and that sentence is checked
+The suite is **747 tests** across **50 files**, and that sentence is checked
 too - `check:docs` runs the suite and compares. Change the number and watch it
 fail; a check nobody has seen fail is indistinguishable from a check that
 cannot fail.

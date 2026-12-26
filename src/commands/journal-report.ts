@@ -101,7 +101,7 @@ export function run(argv: string[]): void {
       if (g.unclaimedStops > 0) {
         console.log(
           '\n' + g.unclaimedStops + ' stop(s) reported a result outside any **Claim** line (' + g.realUnclaimed + ' tagged real, ' +
-            g.falseUnclaimed + ' false) - observed only; DEC-0014 says what the tags are for',
+            g.falseUnclaimed + ' false) - blocked only under --strict; DEC-0014 says what the tags are for',
         )
         const open = untaggedBlocks(entries, 'unclaimed')
         if (open.length > 0) {

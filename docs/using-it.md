@@ -232,6 +232,7 @@ switched on before its report is clean teaches people to route around it.
 | the gate, on errors | blocks twice in an episode, then lets the stop through with the errors attached | `--keep-blocking`: never runs out of blocks |
 | the gate, when it cannot run | the session goes on, and is told why | `--fail-closed`: blocks |
 | the gate, on `unverifiable` | a message | `--strict`: blocks, and both of the above |
+| the gate, on a result the final reply states as prose | counted in its journal | `--strict`: blocks, with the sentence as a claim to paste |
 
 Pass the gate's flags to `init`, which writes them into the hooks. `--strict`
 on `claims` is what turns a result stated as prose and unchecked provenance
@@ -255,7 +256,8 @@ npx evidence-layer journal report --include-gate
   right, and say so: `journal tag <id> real --gate`, or `false`. A check that
   is mostly false is one to loosen; the counts are how you know which.
 - **Results stated outside a claim.** Listed with the sentence, and tagged the
-  same way.
+  same way. Whether they ever block without `--strict` is decided from these
+  tags.
 - **Misses.** When a commit fixes a bug a review let through, say so in the
   commit: `Missed-By: <review or pull request>`. `governance` records it into
   `journal.jsonl`, which is committed. `Missed-By: none` is the answer when no
