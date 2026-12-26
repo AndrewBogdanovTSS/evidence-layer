@@ -273,9 +273,11 @@ check out is a change to a file somebody reviews. Why it is shaped this way is
 Steps that depend on the diff are a script over the same shape:
 `gatherEvidence({ repo, base, steps })`, where a step can also have `args`, an
 `env` and a summariser function as its `reader`.
-[`examples/plain-node-project/scripts/evidence.mjs`](examples/plain-node-project/scripts/evidence.mjs)
-is a script that calls the library, and [`test/example.test.ts`](test/example.test.ts)
-runs the whole loop on it.
+
+[`examples/plain-node-project/package.json`](examples/plain-node-project/package.json)
+is a list with a step of the project's own in it. Its README
+[breaks that step on purpose](examples/plain-node-project/README.md#a-step-of-its-own),
+and [`test/example.test.ts`](test/example.test.ts) runs the whole loop on it.
 
 ## Exit 0 is not the same as "it passed"
 
@@ -783,7 +785,7 @@ suggested claims passing `claims --seal` and, where there is no seal,
 gather failing when the suite does. Clone it, run the layer against it, and see
 the checks fail on purpose: [`examples/plain-node-project/README.md`](examples/plain-node-project/README.md)
 is the guided version, and the project is set up the way one using this
-package should be - evidence script, a CI workflow that gathers before anyone
+package should be - a step list, a CI workflow that gathers before anyone
 reviews, runtime-gate hooks.
 
 Inside this checkout it is a template, not a repository: git answers from
@@ -808,7 +810,7 @@ own checks and then checks that something actually runs them - an invariant no
 git hook or CI workflow reaches is a finding, because a rule with no trigger is
 decoration.
 
-The suite is **740 tests** across **50 files**, and that sentence is checked
+The suite is **741 tests** across **50 files**, and that sentence is checked
 too - `check:docs` runs the suite and compares. Change the number and watch it
 fail; a check nobody has seen fail is indistinguishable from a check that
 cannot fail.

@@ -1,6 +1,6 @@
 /**
  * The example project's reference loop, run end to end on a standalone copy:
- * its evidence script gathers and seals, a review made of the suggested
+ * its listed steps are gathered and sealed, a review made of the suggested
  * claims passes `claims --seal`, and editing the code afterwards makes the
  * same review fail - by name, with the file that changed.
  *
@@ -49,6 +49,12 @@ function standaloneCopy(): string {
   return dir
 }
 
+/** What the project's `npm run evidence -- --base HEAD` runs. */
+const gather = (dir: string) => spawnSync(process.execPath, [BIN, 'gather', '--base', 'HEAD'], { cwd: dir, encoding: 'utf8' })
+
+/** The review the bundle suggests, left as it is. */
+const suggestedClaims = (dir: string) => /## Suggested claims\n([\s\S]*?)(?:\n## |$)/.exec(readFileSync(join(dir, 'evidence.local.md'), 'utf8'))![1]!
+
 const claims = (dir: string) => {
   const res = spawnSync(process.execPath, [BIN, 'claims', 'review.md', '--seal', '--format', 'json'], { cwd: dir, encoding: 'utf8' })
   return { status: res.status, findings: (JSON.parse(res.stdout) as { findings: { level: string; code: string; detail: string }[] }).findings }
@@ -84,16 +90,16 @@ describe('npm run standalone', { timeout: budget(30_000) }, () => {
 describe('examples/plain-node-project, end to end', { timeout: budget(30_000) }, () => {
   it('gathers with counts, passes a review of the suggested claims, and fails it once the code changes', () => {
     const dir = standaloneCopy()
-    const gathered = spawnSync(process.execPath, ['scripts/evidence.mjs', '--base', 'HEAD'], { cwd: dir, encoding: 'utf8' })
+    const gathered = gather(dir)
     expect(gathered.status, gathered.stderr).toBe(0)
     expect(gathered.stdout).toContain('sealed as run')
 
     const bundle = readFileSync(join(dir, 'evidence.local.md'), 'utf8')
     expect(bundle).toContain('[SUMMARY tests: passed=3 failed=0 skipped=0 todo=0]')
-    expect(bundle).toMatch(/## lint\n\n_Not run: /)
+    // The list is the whole plan: the placeholder lint script is not on it.
+    expect(bundle).not.toMatch(/^## lint$/m)
 
-    // The review is the skeleton the bundle suggests, left as it is.
-    const suggested = /## Suggested claims\n([\s\S]*?)(?:\n## |$)/.exec(bundle)![1]!
+    const suggested = suggestedClaims(dir)
     expect(suggested).toMatch(/VERIFIED\[tests-[0-9a-f]{6}: exit=0, passed>=3, failed=0\]/)
     writeFileSync(join(dir, 'review.md'), suggested)
 
@@ -111,17 +117,38 @@ describe('examples/plain-node-project, end to end', { timeout: budget(30_000) },
   it('fails the gather when the suite fails, with the bundle still written - so CI can gather instead of running npm test', () => {
     const dir = standaloneCopy()
     writeFileSync(join(dir, 'index.js'), readFileSync(join(dir, 'index.js'), 'utf8').replace('n + 1', 'n + 2'))
-    const failing = spawnSync(process.execPath, ['scripts/evidence.mjs', '--base', 'HEAD'], { cwd: dir, encoding: 'utf8' })
+    const failing = gather(dir)
     expect(failing.status).toBe(1)
     expect(failing.stderr).toContain('failed: test')
     expect(readFileSync(join(dir, 'evidence.local.md'), 'utf8')).toContain('[SUMMARY tests: passed=0 failed=3')
   })
 
+  it('gathers a step of its own, which backs a claim about itself and none about the tests', () => {
+    const dir = standaloneCopy()
+    const gathered = gather(dir)
+    expect(gathered.status, gathered.stderr).toBe(0)
+    const suggested = suggestedClaims(dir)
+    expect(suggested).toMatch(/\*\*Claim\*\*: Step `start` exits 0\.\n\*\*Grounding\*\*: VERIFIED\[smoke-[0-9a-f]{6}: exit=0\]/)
+
+    writeFileSync(join(dir, 'review.md'), suggested.replace('Step `start` exits 0.', 'All tests pass.'))
+    const borrowed = claims(dir)
+    expect(borrowed.status).toBe(1)
+    expect(borrowed.findings.filter((f) => f.level === 'error').map((f) => f.code)).toEqual(['claims/kind-mismatch'])
+
+    // What the step is on the list for: the suite requires index.js itself, so it cannot see this.
+    const pkg = readFileSync(join(dir, 'package.json'), 'utf8')
+    writeFileSync(join(dir, 'package.json'), pkg.replace('"start": "node index.js"', '"start": "node main.js"'))
+    const moved = gather(dir)
+    expect(moved.status).toBe(1)
+    expect(moved.stderr).toContain('failed: start -')
+    expect(readFileSync(join(dir, 'evidence.local.md'), 'utf8')).toContain('[SUMMARY tests: passed=3 failed=0')
+  })
+
   it('checks a review written where there is no seal against the bundle the gather wrote', () => {
     const dir = standaloneCopy()
-    const gathered = spawnSync(process.execPath, ['scripts/evidence.mjs', '--base', 'HEAD'], { cwd: dir, encoding: 'utf8' })
+    const gathered = gather(dir)
     expect(gathered.status, gathered.stderr).toBe(0)
-    const suggested = /## Suggested claims\n([\s\S]*?)(?:\n## |$)/.exec(readFileSync(join(dir, 'evidence.local.md'), 'utf8'))![1]!
+    const suggested = suggestedClaims(dir)
 
     // The review job: no checkout, no seal - the review and the bundle the gather job uploaded.
     const job = mkdtempSync(join(tmpdir(), 'el-example-review-'))
