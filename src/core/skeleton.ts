@@ -44,6 +44,8 @@ export interface SkeletonArtifact {
   stopped?: StopReason
   /** @deprecated Since 0.4.0 - pass `stopped: 'timeout'`. Still honoured. */
   timedOut?: boolean
+  /** The step's name, for a step from the project's own list - see `claimSentence`. */
+  step?: string
 }
 
 /** How a skeleton is laid out - the claims and quotes in it are the same either way. */
@@ -100,14 +102,27 @@ function artifactSummary(command: string, block: string, exitCode: number, stopp
   ].join(' - ')
 }
 
-/** Who did not finish, per command kind - the subject of a timed-out claim. */
-const TIMED_OUT_SUBJECT: Record<string, string> = {
+/** What a claim sentence is about, per command kind. */
+const SUBJECT: Record<string, string> = {
   tests: 'The test suite',
   lint: 'Lint',
   types: 'Typecheck',
   lockfile: 'The lockfile check',
   audit: 'The dependency audit',
   engine: 'The engine fingerprint check',
+}
+
+/**
+ * The same, for a step from the project's own list. Two of its steps can be
+ * test runs, and "The test suite ran 12 passing tests" would not say which.
+ * The name sits in a code span after the word "step", which is where
+ * `kindProblem` knows not to read it as the claim's own words.
+ */
+const STEP_SUBJECT: Record<string, string> = { tests: 'Test step', lint: 'Lint step', types: 'Typecheck step' }
+
+function subjectOf(kind: string, step?: string): string {
+  if (step !== undefined) return (STEP_SUBJECT[kind] ?? 'Step') + ' `' + step + '`'
+  return SUBJECT[kind] ?? 'This command'
 }
 
 /** How a stopped run is described: the reason it never reported a result. */
@@ -117,8 +132,12 @@ function stoppedBecause(stopped: StopReason): string {
   return 'it was killed by ' + stopped.slice('killed '.length) + ' before reporting a result.'
 }
 
-/** One plausible claim sentence per command kind. Never asserts success when exitCode says otherwise. */
-function claimSentence(kind: string, exitCode: number, stopped?: StopReason, output = ''): string | null {
+/**
+ * One plausible claim sentence per command kind. Never asserts success when
+ * exitCode says otherwise. `step` is the name of a step from the project's own
+ * list; without one the sentence is about the kind of run alone.
+ */
+function claimSentence(kind: string, exitCode: number, stopped?: StopReason, output = '', step?: string): string | null {
   // Context, not a claim someone would grade VERIFIED - neither the diff
   // summary nor the working-tree status asserts anything a reader would
   // ask "could this be wrong?" about. Checked first, so a slow diff that
@@ -126,7 +145,8 @@ function claimSentence(kind: string, exitCode: number, stopped?: StopReason, out
   if (kind === 'diff' || kind === 'tree') return null
   // A run that was stopped never reported a result, so the only claim its
   // artifact backs is that it did not finish - not a pass, and not a failure.
-  if (stopped) return (TIMED_OUT_SUBJECT[kind] ?? 'This command') + ' did not complete - ' + stoppedBecause(stopped)
+  const subject = subjectOf(kind, step)
+  if (stopped) return subject + ' did not complete - ' + stoppedBecause(stopped)
   const ok = exitCode === 0
   // The work summary, when the run has one, puts the amount of work in the
   // sentence: "no failures" over zero tests is not a claim anyone means.
@@ -135,21 +155,21 @@ function claimSentence(kind: string, exitCode: number, stopped?: StopReason, out
     // Each summary branch words its claim so `outcomeProblem` accepts it -
     // the zero-work sentences carry no success verb on purpose.
     case 'tests': {
-      if (!ok || summary?.kind !== 'tests') return ok ? 'The test suite reports no failures.' : 'The test suite reports failures.'
+      if (!ok || summary?.kind !== 'tests') return subject + (ok ? ' reports no failures.' : ' reports failures.')
       const c = summary.counts
-      if (c.failed! > 0) return 'The test suite reports failures.'
-      if (c.passed === 0) return 'The test suite ran 0 tests to completion - ' + c.skipped + ' skipped, ' + c.todo + ' todo.'
-      return 'The test suite ran ' + c.passed + ' passing tests and reports no failures.'
+      if (c.failed! > 0) return subject + ' reports failures.'
+      if (c.passed === 0) return subject + ' ran 0 tests to completion - ' + c.skipped + ' skipped, ' + c.todo + ' todo.'
+      return subject + ' ran ' + c.passed + ' passing tests and reports no failures.'
     }
     case 'lint': {
-      if (!ok || summary?.kind !== 'lint') return ok ? 'Lint reports no violations.' : 'Lint reports violations.'
+      if (!ok || summary?.kind !== 'lint') return subject + (ok ? ' reports no violations.' : ' reports violations.')
       const c = summary.counts
-      if (c.errors! + c.warnings! > 0) return 'Lint reports violations.'
-      if (c.files! - c.ignored! <= 0) return 'Lint checked no files - every file given to it was ignored.'
-      return 'Lint checked ' + (c.files! - c.ignored!) + ' files and reports no violations.'
+      if (c.errors! + c.warnings! > 0) return subject + ' reports violations.'
+      if (c.files! - c.ignored! <= 0) return subject + ' checked no files - every file given to it was ignored.'
+      return subject + ' checked ' + (c.files! - c.ignored!) + ' files and reports no violations.'
     }
     case 'types':
-      return ok ? 'Typecheck reports no errors.' : 'Typecheck reports errors.'
+      return subject + (ok ? ' reports no errors.' : ' reports errors.')
     case 'lockfile':
       return ok ? 'The lockfile matches package.json.' : 'The lockfile is out of sync with package.json.'
     case 'audit':
@@ -157,7 +177,7 @@ function claimSentence(kind: string, exitCode: number, stopped?: StopReason, out
     case 'engine':
       return ok ? 'Recorded engine behaviour is unchanged.' : 'Engine behaviour changed - a fingerprint moved.'
     default:
-      return 'This command exits ' + exitCode + '.'
+      return subject + ' exits ' + exitCode + '.'
   }
 }
 
@@ -206,6 +226,8 @@ export interface ClaimableArtifact {
   exitCode: number
   id: string
   stopped?: StopReason
+  /** The step's name, for a step from the project's own list. */
+  step?: string
 }
 
 /** A claim and its grounding, as the two lines a review keeps. */
@@ -222,7 +244,7 @@ export interface SuggestedClaim {
  * the run, never from what the writer hoped it showed.
  */
 export function suggestedClaim(artifact: ClaimableArtifact): SuggestedClaim | null {
-  const sentence = claimSentence(artifactKind(artifact), artifact.exitCode, artifact.stopped, artifact.output)
+  const sentence = claimSentence(artifactKind(artifact), artifact.exitCode, artifact.stopped, artifact.output, artifact.step)
   if (!sentence) return null
   return {
     claim: '**Claim**: ' + sentence,

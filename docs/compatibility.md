@@ -36,8 +36,9 @@ A minor release may do any of these. When it does, its notes open with
   deprecated in its notes.
 - **Change what a project wires in**: the GitHub Action's inputs (`claims`,
   `bundle`, `sha`, `receipt`, `governance`, `strict`, `version`) and outputs
-  (`exit-code`, `conclusion`), the `evidenceLayer.gather` key a project sets
-  in its `package.json`, and the launcher `init` writes beside the agent's
+  (`exit-code`, `conclusion`), the `gather`, `base` and `steps` keys a project
+  sets under `evidenceLayer` in its `package.json` or in
+  `evidence-layer.json`, the options of `evidence-layer gather`, and the launcher `init` writes beside the agent's
   configuration. Run `init` again after upgrading; the notes say when a
   release needs it.
 

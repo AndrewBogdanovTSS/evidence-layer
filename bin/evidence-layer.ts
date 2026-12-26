@@ -28,6 +28,7 @@ declare const __EVIDENCE_LAYER_VERSION__: string
 const HELP = `
 evidence-layer <command> [options]
 
+  gather                    run the project's checks and write the evidence bundle
   claims <review.md>        is every claim in this review backed by evidence?
   receipt <review.md>       was this review written against this repository?
   restamp <review.md>       after gathering again, move the review onto the new run
@@ -37,6 +38,7 @@ evidence-layer <command> [options]
   journal tag <id> ...      mark a finding real or false, or a miss catchable
   hook <host> <event>       the runtime gate, as an agent host's hook runs it
   init claude|codex         add the runtime gate to a project's Claude Code or Codex hooks
+  init steps                write a first list of steps from the project's scripts
 
   --help                    this text, or a command's own with --help after it
   --version                 the version of this package
@@ -48,6 +50,7 @@ exit 0 = clean, 1 = at least one error, 2 = bad usage, 3 = flaky
 type Command = (argv: string[]) => void | Promise<void>
 type Loader = () => Promise<Command>
 
+const gather: Loader = async () => (await import('../src/commands/gather')).run
 const claims: Loader = async () => (await import('../src/commands/claims')).run
 const receipt: Loader = async () => (await import('../src/commands/receipt')).run
 const restamp: Loader = async () => (await import('../src/commands/restamp')).run
@@ -59,6 +62,7 @@ const hook: Loader = async () => (await import('../src/commands/hook')).run
 const init: Loader = async () => (await import('../src/commands/init')).run
 
 const COMMANDS: Record<string, Loader> = {
+  gather,
   claims,
   receipt,
   restamp,

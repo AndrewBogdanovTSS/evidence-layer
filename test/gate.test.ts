@@ -67,6 +67,28 @@ function receiptFor(dir: string): string {
 const gateJournal = (dir: string) => readJournal(join(stateDir(dir)!, 'journal.jsonl'))
 
 describe('session-start', () => {
+  it('lists the claims of a listed step under its name, as the bundle does, and of a default step without one', () => {
+    const dir = repo()
+    const head = sh(dir, 'rev-parse', 'HEAD')
+    const listed = artifactId('npm pack', head, 'ok', 'package', true)
+    const plain = artifactId('pnpm test', head, TESTS_OUTPUT)
+    const fp = sourceFingerprint(dir, ['review.md', 'evidence.local.md'])
+    if ('unverifiable' in fp) throw new Error(fp.unverifiable)
+    publishRun(dir, {
+      headSha: head,
+      source: fp.fingerprint,
+      excluded: ['evidence.local.md', 'review.md'],
+      bundle: [formatArtifact('npm pack', 'ok', 0, { id: listed, commit: head }), formatArtifact('pnpm test', TESTS_OUTPUT, 0, { id: plain, commit: head }), ''].join('\n\n'),
+      artifacts: [
+        { id: listed, command: 'npm pack', exitCode: 0, output: 'ok', step: 'pack', listed: true },
+        { id: plain, command: 'pnpm test', exitCode: 0, output: TESTS_OUTPUT, step: 'test' },
+      ],
+    })
+    const decision = start(dir)
+    expect(decision.action === 'context' && decision.text).toContain('**Claim**: Step `pack` exits 0.')
+    expect(decision.action === 'context' && decision.text).toContain('**Claim**: The test suite ran 3 passing tests and reports no failures.')
+  })
+
   it('hands the agent the claim grammar and says whether evidence is sealed', () => {
     const decision = start(repo())
     expect(decision.action).toBe('context')

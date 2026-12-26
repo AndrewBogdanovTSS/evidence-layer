@@ -187,15 +187,17 @@ const MAX_READY = 8
 /**
  * The claims a sealed bundle backs, one per run, as the skeleton writes them.
  * Read off the bundle's own blocks, so each is a claim the stop check passes
- * while the code is what the run was gathered from.
+ * while the code is what the run was gathered from. A step from the project's
+ * own list is called by its name, as the bundle calls it: the seal says which.
  */
-function readyClaims(bundle: string): SuggestedClaim[] {
+function readyClaims(run: Pick<Run, 'bundle' | 'seal'>): SuggestedClaim[] {
   const seen = new Set<string>()
   const ready: SuggestedClaim[] = []
-  for (const block of findArtifactBlocks(bundle.split(/\r?\n/))) {
+  for (const block of findArtifactBlocks(run.bundle.split(/\r?\n/))) {
     if (block.id === undefined || seen.has(block.id)) continue
     seen.add(block.id)
-    const pair = suggestedClaim({ ...block, id: block.id })
+    const sealed = run.seal.artifacts[block.id]
+    const pair = suggestedClaim({ ...block, id: block.id, ...(sealed?.listed && sealed.step !== undefined && { step: sealed.step }) })
     if (pair) ready.push(pair)
   }
   return ready.slice(0, MAX_READY)
@@ -276,7 +278,7 @@ function sessionStart(event: Extract<GateEvent, { kind: 'session-start' }>, opts
   const atHead = 'run' in current && current.run.seal.headSha === head
   // Only a run for this commit: claims from another one would be handed out
   // to be refused at the first stop.
-  const ready = 'run' in current && atHead ? readyClaims(current.run.bundle) : []
+  const ready = 'run' in current && atHead ? readyClaims(current.run) : []
   const runHint =
     'run' in current
       ? atHead
@@ -590,7 +592,7 @@ function blockFooter(ctx: StopContext, findings: Finding[], blocking: Level[], c
   // following the gate's own advice. The block path only - a clean stop pays
   // nothing more.
   if (!claimsFail || ctx.freshness().level === 'error') return footer
-  const ready = readyClaims(ctx.current.run.bundle)
+  const ready = readyClaims(ctx.current.run)
   if (ready.length > 0) footer.push('', ...formatReady(ready, ctx.current.run.seal.runId))
   return footer
 }

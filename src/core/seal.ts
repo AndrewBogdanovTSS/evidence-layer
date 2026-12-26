@@ -62,6 +62,7 @@ import type { ArtifactBlock, FencedBlock, StopReason } from './artifact'
 import { findClaims } from './claims'
 import type { CodedFinding } from './codes'
 import { isRecord } from './json'
+import { isOwnKind } from './kinds'
 import { realish } from './paths'
 import { git, gitCapture } from './proc'
 
@@ -321,6 +322,8 @@ export interface SealedArtifact {
    * every commit) where the step does not. Since 0.20.0.
    */
   step?: string
+  /** The step came from the project's own list, so a ready claim calls it by its name. Since 0.23.0. */
+  listed?: true
 }
 
 export interface Seal {
@@ -348,6 +351,8 @@ export interface RunArtifact {
   output: string
   /** The gather step that produced it, recorded on the seal. */
   step?: string
+  /** Whether that step came from the project's own list. */
+  listed?: true
 }
 
 export interface PublishInput {
@@ -400,6 +405,7 @@ export function buildSeal(input: PublishInput, runId: string): Seal {
       outputSha256: sha256(source.output),
       blockSha256,
       ...(source.step !== undefined && { step: source.step }),
+      ...(source.listed && { listed: true as const }),
     }
   }
   return {
@@ -856,8 +862,13 @@ function summarisePaths(paths: string[]): string {
   return paths.length <= 5 ? paths.join(', ') : paths.slice(0, 5).join(', ') + ' and ' + (paths.length - 5) + ' more'
 }
 
-/** Whether a sealed artifact is one whose success a stale tree undermines: lint, types, tests. `id` is its key in the seal. */
+/**
+ * Whether a sealed artifact is one whose success a stale tree undermines:
+ * lint, types, tests, and any step of a kind the project named itself - a
+ * package check of yesterday's code says as little as its test run does.
+ * `id` is its key in the seal.
+ */
 export function freshnessMatters(command: string, id?: string): boolean {
   const kind = artifactKind({ command, ...(id !== undefined && { id }) })
-  return kind === 'lint' || kind === 'types' || kind === 'tests'
+  return kind === 'lint' || kind === 'types' || kind === 'tests' || isOwnKind(kind)
 }

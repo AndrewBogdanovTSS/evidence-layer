@@ -15,7 +15,8 @@
  * Next, the command a sealed run recorded - what actually gathered the
  * evidence being cited. Then, a project that has an `evidence` script is
  * taken to gather with it, through the package manager its `packageManager`
- * field names, or its lockfile shows (npm when neither says). Anything else answers `null`, and the
+ * field names, or its lockfile shows (npm when neither says). Last, a project
+ * that lists its own steps gathers with `evidence-layer gather`. Anything else answers `null`, and the
  * caller says so in words rather than inventing a command that may not exist.
  *
  * `cliCommandFor` answers the same question for this package's own CLI, so a
@@ -28,6 +29,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord } from './json'
+import { readStepList } from './step-list'
 
 /** The command that gathers evidence in the project at `root`, or `null` when it cannot tell. `recorded` is a sealed run's. */
 export function gatherCommandFor(root: string, recorded?: string): string | null {
@@ -35,8 +37,9 @@ export function gatherCommandFor(root: string, recorded?: string): string | null
   const configured = read && isRecord(read.evidenceLayer) ? read.evidenceLayer.gather : undefined
   if (typeof configured === 'string' && configured.trim() !== '') return configured.trim()
   if (typeof recorded === 'string' && recorded.trim() !== '') return recorded.trim()
-  if (!read || !isRecord(read.scripts) || typeof read.scripts.evidence !== 'string') return null
-  return (packageManagerFor(root) ?? 'npm') + ' run evidence'
+  if (read && isRecord(read.scripts) && typeof read.scripts.evidence === 'string') return (packageManagerFor(root) ?? 'npm') + ' run evidence'
+  const steps = readStepList(root)
+  return 'list' in steps && steps.list ? cliCommandFor(root) + ' gather' : null
 }
 
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun'

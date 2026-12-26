@@ -361,11 +361,14 @@ export function workDone(summary: WorkSummary): number {
  * next to it in the fence, because that is the part a human verifies by eye.
  *
  * `stepKind` is what the gatherer knows the run to be - `tests` for its test
- * step - used for the kind half when the command's text says nothing.
+ * step - used for the kind half when the command's text says nothing. With
+ * `declared` it is used whatever the text says: the project wrote the kind
+ * down in its own list of steps, where `pnpm test:types` is a typecheck
+ * however much it reads like a test run.
  */
-export function artifactId(command: string, commit: string, output: string, stepKind?: string): string {
+export function artifactId(command: string, commit: string, output: string, stepKind?: string, declared = false): string {
   const hash = createHash('sha256').update(command + '\0' + commit + '\0' + output).digest('hex')
-  return commandKind(command, stepKind) + '-' + hash.slice(0, 6)
+  return (declared && stepKind !== undefined ? stepKind : commandKind(command, stepKind)) + '-' + hash.slice(0, 6)
 }
 
 /**

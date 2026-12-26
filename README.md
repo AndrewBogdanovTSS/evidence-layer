@@ -58,7 +58,7 @@ words.
 
 What this layer changes, concretely:
 
-- **Gathering moves off the writer.** `gatherEvidence()` runs the expensive
+- **Gathering moves off the writer.** `evidence-layer gather` runs the expensive
   commands *before* the review is written, with something that is not the
   reviewer, and writes the results into `evidence.local.md` as artifact blocks a
   review can cite. It refuses to run when the working tree is not at the commit
@@ -131,11 +131,12 @@ concrete near-miss.
 
 ## The commands
 
-One executable, eight commands - `journal` is the one command with
+One executable, nine commands - `journal` is the one command with
 subcommands, and `hook` and `init` are the runtime gate's (see
 [below](#in-an-agents-session-the-runtime-gate)):
 
 ```bash
+npx evidence-layer gather                    # run the project's checks and write the evidence bundle
 npx evidence-layer claims review.md          # is every claim backed by evidence?
 npx evidence-layer receipt review.md         # was this review written against this repo?
 npx evidence-layer restamp review.md         # after gathering again: move the review onto the new run
@@ -147,6 +148,7 @@ npx evidence-layer journal tag <id> real     # mark a finding real or false
 
 | command | the claim it makes falsifiable |
 | --- | --- |
+| `gather` | "I checked that", before anyone says it - it runs the project's list of steps and seals what each one printed as a block a claim can cite |
 | `claims` | "I verified this" - every `VERIFIED[id]` tag must address a real artifact collected at the commit under review; with `--seal`, one this checkout's gather wrote about this code, and with `--bundle`, one a given bundle carries |
 | `receipt` | "I reviewed this repository" - the review's Access Receipt must match the repository's own git output, and a cited file must be backed by that file's own verbatim first line |
 | `restamp` | nothing; after a gather it replaces the blocks a review carries from an earlier run with the current run's for the same step, rewrites the ids in the grade tags citing them, and checks the result as `claims --seal` does - never a sentence or a predicate |
@@ -156,6 +158,7 @@ npx evidence-layer journal tag <id> real     # mark a finding real or false
 | `journal tag` | as above, at the moment of fixing, by whoever fixed it |
 | `hook` | the runtime gate, as Claude Code or Codex runs it - see [below](#in-an-agents-session-the-runtime-gate) |
 | `init claude`, `init codex` | nothing; it writes the gate's hooks into the project's agent configuration |
+| `init steps` | nothing; it writes a first list of steps into `package.json` |
 
 `claims`, `receipt` and `governance` print text by default, `--format json`
 for a program, `--format github` for a GitHub Actions step and `--format azure`
@@ -184,9 +187,9 @@ The colon-separated names these checks had before they were a package
 (`check:claims`, `check:receipt`, `ci:summary`, `journal:report`,
 `journal:tag`) still work as aliases.
 
-Gathering is deliberately **not** a subcommand. It runs whatever your project's
-own commands are, at your project's own gates and timeouts, so it is a library
-call in a script you own rather than a CLI flag pretending to know them.
+`gather` runs whatever your project's own commands are, at your project's own
+time limits, so what it runs is a list you own and not a set of flags
+pretending to know them - see [your own steps](#your-own-steps).
 
 ## The four grades
 
@@ -208,24 +211,8 @@ that tells the two apart.
 
 ## The loop, in a project with an agent in it
 
-```js
-// scripts/evidence.mjs - run before the review is written, not after
-import { gatherEvidence } from 'evidence-layer'
-import { summariseNodeTest } from 'evidence-layer/adapters/test-reports'
-
-await gatherEvidence({
-  repo: process.cwd(),
-  base: 'origin/main',
-  summaries: { test: summariseNodeTest() }, // how much the test step checked
-})
-```
-
-[`examples/plain-node-project/scripts/evidence.mjs`](examples/plain-node-project/scripts/evidence.mjs)
-is the full version for a project on `npm` and `node --test`, and
-[`test/example.test.ts`](test/example.test.ts) runs the whole loop below on it.
-
 ```bash
-node scripts/evidence.mjs               # artifacts + a pre-filled claim skeleton
+npx evidence-layer gather --base origin/main  # artifacts + a pre-filled claim skeleton
 npx evidence-layer claims review.md --seal  # does every VERIFIED[id] resolve, to this run, about this code?
 npx evidence-layer receipt review.md    # was this written against this checkout?
 npx evidence-layer governance           # and is anything actually running the above?
@@ -244,6 +231,51 @@ be the other party's too, the gathering goes in CI as well, ahead of the review
 ([below](#in-ci-the-github-action)). Between the two, the
 [runtime gate](#in-an-agents-session-the-runtime-gate) runs them when the agent
 says it is done.
+
+### Your own steps
+
+With nothing configured, `gather` runs the project's `lint`, `typecheck` and
+`test` scripts and a lockfile check. A project that has more to check lists
+its steps, and then the list is the whole plan:
+
+```json
+{
+  "evidenceLayer": {
+    "base": "origin/main",
+    "steps": [
+      { "name": "lint", "kind": "lint", "command": "npm run lint" },
+      { "name": "unit", "kind": "tests", "command": "npm test", "reader": "vitest" },
+      { "name": "package", "kind": "package", "command": "npm run package-check" },
+      { "name": "browser", "kind": "tests", "command": "npm run test:browser", "on": "ci" }
+    ]
+  }
+}
+```
+
+`npx evidence-layer init steps` writes a first list from the scripts it finds.
+It lives in `package.json`, or as the same object in `evidence-layer.json`
+where there is no `package.json` - a Python project gathers with no JavaScript
+of its own.
+
+The **name** says which step it is. The **kind** says which rules a claim over
+it is held to: `lint`, `types`, `tests`, `lockfile` and `audit` have rules of
+their own, and any other word is yours. A kind of your own is no way around
+them: "all tests pass" over a `package` block is an error, and a `package`
+block has to be as fresh as a test run.
+
+One list serves everyone who runs it. A commit hook calls `evidence-layer
+gather --quiet`, which prints one line - `evidence ok in 5.1s: lint ok, unit
+ok, package ok, browser not run` - and the end of a failed step's output. CI
+adds `--all` for the steps marked `"on": "ci"`. There is no `--skip`: leaving a
+check out is a change to a file somebody reviews. Why it is shaped this way is
+[DEC-0015](docs/decisions/0015-a-project-lists-its-own-steps.md).
+
+Steps that depend on the diff are a script over the same shape:
+`gatherEvidence({ repo, base, steps })`, where a step can also have `args`, an
+`env` and a summariser function as its `reader`.
+[`examples/plain-node-project/scripts/evidence.mjs`](examples/plain-node-project/scripts/evidence.mjs)
+is a script that calls the library, and [`test/example.test.ts`](test/example.test.ts)
+runs the whole loop on it.
 
 ## Exit 0 is not the same as "it passed"
 
@@ -696,8 +728,8 @@ listed in [`docs/evidence-layer.md`](docs/evidence-layer.md#machine-readable-out
 
 `claims`, `receipt`, `ci-summary`, `journal`, governance, exceptions and misses
 need **no configuration at all** - they operate on markdown text, git output and
-`package.json`, which every project already has. Call `gatherEvidence({ repo,
-base })` with nothing else and it plans the project's `lint`, `typecheck` and
+`package.json`, which every project already has. Run `gather` with nothing but
+a base and it plans the project's `lint`, `typecheck` and
 `test` scripts, a lockfile check - the three scripts an ordinary Node project
 already has names for, plus one fact `pnpm-lock.yaml` can answer about itself -
 and reports the working tree's own status alongside them. The scripts run
@@ -776,7 +808,7 @@ own checks and then checks that something actually runs them - an invariant no
 git hook or CI workflow reaches is a finding, because a rule with no trigger is
 decoration.
 
-The suite is **694 tests** across **47 files**, and that sentence is checked
+The suite is **740 tests** across **50 files**, and that sentence is checked
 too - `check:docs` runs the suite and compares. Change the number and watch it
 fail; a check nobody has seen fail is indistinguishable from a check that
 cannot fail.
