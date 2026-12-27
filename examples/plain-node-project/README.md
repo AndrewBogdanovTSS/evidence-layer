@@ -21,8 +21,7 @@ It exists twice over.
 
    | File | What it does |
    | --- | --- |
-   | [`package.json`](package.json) | `evidence-layer` as a dev dependency (this checkout, via `file:../..`; in your project, the registry) and an `evidence` script |
-   | [`scripts/evidence.mjs`](scripts/evidence.mjs) | gathers the evidence before a review is written: runs `npm test`, appends Node's test counts as a work summary, seals the run, and exits 1 when the suite failed |
+   | [`package.json`](package.json) | `evidence-layer` as a dev dependency (this checkout, via `file:../..`; in your project, the registry), the steps to gather under `evidenceLayer.steps` - `npm test`, and one step of the project's own - and an `evidence` script that runs them with `evidence-layer gather` - see [below](#a-step-of-its-own) |
    | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | gathers in CI - the suite runs once, inside the gather - and uploads the bundle; checks governance alongside; on a pull request, a model reviews from the bundle and its review is held to that bundle - see [below](#in-ci-gather-review-verify) |
    | [`azure-pipelines.yml`](azure-pipelines.yml), [`scripts/azure-pr.mjs`](scripts/azure-pr.mjs) | the same jobs for Azure Pipelines, each posting the pull request status a branch policy can require - see [below](#in-azure-pipelines) |
    | [`scripts/ci-local.mjs`](scripts/ci-local.mjs) | `npm run ci:local`: the workflow's jobs - or the Azure pipeline's - run locally the way CI runs them - see [below](#before-you-push-npm-run-cilocal) |
@@ -58,9 +57,9 @@ npm run evidence -- --base HEAD           # writes evidence.local.md and seals t
 The bundle's test block ends with a line the gatherer appended, not the test
 runner - `[SUMMARY tests: passed=3 failed=0 skipped=0 todo=0]`, read off Node's
 own totals - and its *Suggested claims* section already cites it:
-`VERIFIED[tests-…: exit=0, passed>=3, failed=0]`. The lint step says it was not
-run: the lint script is a placeholder that checks nothing, and gathering it
-would suggest "lint reports no violations" about no lint at all.
+`VERIFIED[tests-…: exit=0, passed>=3, failed=0]`. There is no lint step: the
+lint script is a placeholder that checks nothing, and gathering it would
+suggest "lint reports no violations" about no lint at all.
 
 Copy the suggested claims into `review.md` and check it against the sealed run:
 
@@ -88,6 +87,37 @@ adding a comment, and the restamped review fails on `passed>=3`, as it should.
 Gather a third time without changing anything and the review still passes -
 the id it cites is from an earlier run, of the files as they are now.
 
+#### A step of its own
+
+The list in [`package.json`](package.json) is the whole plan, and its second
+step is one evidence-layer has never heard of:
+
+```json
+{
+  "name": "start",
+  "kind": "smoke",
+  "command": "npm start",
+  "why": "The suite requires index.js itself, so it still passes when the start script names a file that has moved."
+}
+```
+
+`smoke` is this project's word. The step gets a block like any other,
+`smoke-…`, and a suggested claim that says what an exit code can back and no
+more: "Step `start` exits 0." Two things to try in the copy:
+
+- **Break only what this step checks.** Set the `start` script to
+  `node main.js` and gather again: the suite passes, `start` fails, and
+  `npm run evidence` exits 1.
+- **Borrow it for something else.** In `review.md`, change "Step `start` exits
+  0." to "All tests pass." The block is real and exited 0, and the claim fails
+  `claims/kind-mismatch`: a kind of your own is no way around the rules for
+  tests.
+
+To add a check, add a step: a build, a package check, a browser run. One that
+is too slow for every commit takes `"on": "ci"`, and runs only with `--all`.
+
+#### In an agent's session
+
 Start Claude Code or Codex in the copy and the runtime gate works on the copy:
 a `review.md` the session writes there, or the claims in its final message,
 are checked when the turn ends. Codex runs a project's hooks only once you
@@ -101,7 +131,7 @@ npx evidence-layer claims examples/plain-node-project/reviews/good-claims.md
 
 Four claims, four tags, exit 0. One is `VERIFIED[tests-3a6036: exit=0,
 passed>=3, failed=0]`, which addresses the artifact block below it - gathered
-by `scripts/evidence.mjs`, work summary and all - and names the counts the
+by `npm run evidence`, work summary and all - and names the counts the
 claim rests on; one is `DOCUMENTED` and cites a file; one is
 `INFERRED` and shows its chain; one is `UNVERIFIED` and says so. An honest
 UNVERIFIED is a pass, not a failure - it tells the next reader where the review
@@ -303,8 +333,7 @@ passed.
 To use it, in a repository of its own:
 
 - Depend on evidence-layer from the registry, not `file:../..`, and commit the
-  lockfile. The `bundle` input and the gather's exit code need the release that
-  added them; the action ref names it.
+  lockfile. The step list needs 0.23.0 or later.
 - Make `evidence` and `governance` required status checks: Settings > Rules >
   Rulesets > Require status checks to pass. Nothing in the repository can make
   a check required, and `governance` cannot tell a required job from an
@@ -407,14 +436,15 @@ Nothing above is specific to this fixture except the paths:
 npm install --save-dev evidence-layer
 npx evidence-layer governance            # start here - it needs no setup at all
 npx evidence-layer claims your-review.md
+npx evidence-layer init steps            # a first step list, from the scripts you have
 npx evidence-layer init claude           # and/or: init codex - the runtime gate
 ```
 
-Then copy [`scripts/evidence.mjs`](scripts/evidence.mjs) and change the
-commands to your project's, and copy [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-as [below](#in-ci-gather-review-verify) describes. A project whose
-tests are not `node --test` swaps `summariseNodeTest` for `summariseJUnit`,
-`summarisePytest` or `summariseVitest` from the same adapter.
+Then add the steps `init steps` could not know about, as [above](#a-step-of-its-own),
+and copy [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+as [above](#in-ci-gather-review-verify) describes. A project whose tests are
+not `node --test` names another `reader`: `vitest`, `pytest`, or
+`{ "junit": "<report file>" }` for any runner that writes JUnit XML.
 [`docs/using-it.md`](../../docs/using-it.md) is the whole order of work from
 there: what to do on each change, after an edit, when a check fails, and what
 to read in the journal every week.

@@ -32,6 +32,13 @@
  * those further (as this repository does, for its own test step) passes
  * `testGate` or `lintCommand`; nothing here requires it to.
  *
+ * A project whose checks are more than those four passes `steps` instead, and
+ * then they are the whole plan (DEC-0015): `evidence-layer gather` reads them
+ * from the project's own list (`step-list.ts`), a script that computes them
+ * from the diff builds the array itself. A listed step says which kind of run
+ * it is, and that is taken at its word - with a line in the bundle when the
+ * command reads as another kind, so a reader sees the disagreement.
+ *
  * Three more facts get gathered alongside the steps, none of them a `Step`
  * because none of them is "did a command someone wrote pass or fail":
  *   - the working tree's own status, because lint/typecheck/test read the
@@ -61,23 +68,50 @@
  */
 import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { WORK_SUMMARY_KEYS, artifactId, artifactKind, formatArtifact, formatWorkSummary } from './artifact'
+import { WORK_SUMMARY_KEYS, artifactId, artifactKind, classifyCommand, formatArtifact, formatWorkSummary } from './artifact'
 import type { StopReason, WorkKind, WorkSummary } from './artifact'
 import { generateClaimSkeleton, generateReceiptSkeleton, generateSampleSkeleton } from './skeleton'
 import type { SkeletonArtifact } from './skeleton'
 import { gatherCommandFor, packageManagerFor } from './gather-command'
 import type { PackageManager } from './gather-command'
 import { packageScripts } from './governance'
+import { RULE_KINDS } from './kinds'
 import { gitCapture, run, runAsync } from './proc'
 import { redactSecrets } from './redact'
 import { changedPaths, publishRun, repoRoot, sameSource, sourceFingerprint, toRootRelative } from './seal'
 import type { RunArtifact, SourceFingerprint } from './seal'
+import { stepProblems } from './step-list'
 
 export interface Step {
   name: string
   command: string
   /** Skipped steps are recorded as skipped. Silence is not evidence. */
   skipReason?: string
+}
+
+/**
+ * A step of the caller's own - an entry of the project's list, or one a script
+ * computed for this diff.
+ */
+export interface GatherStep extends Step {
+  /**
+   * Which kind of run it is: `lint`, `types`, `tests`, `lockfile` or `audit`,
+   * whose claims are held to rules of their own, or any other word of
+   * lower-case letters. It becomes the first half of the artifact's id.
+   */
+  kind: string
+  /**
+   * Arguments for `command`, which is then the program alone and read by no
+   * shell - see `RunAsyncOptions.args`. Use it for anything that is not a
+   * literal the project wrote, such as a changed file's path.
+   */
+  args?: string[]
+  /** Set on top of this process's environment, and shown in front of the command, so two steps that differ only here are two artifacts. */
+  env?: Record<string, string>
+  /** Default 300 000. */
+  timeoutMs?: number
+  /** Reads how much a `tests` or `lint` step checked. A list in a file names one instead, and `evidence-layer gather` finds it. */
+  reader?: Summariser
 }
 
 export interface PlanOptions {
@@ -217,6 +251,33 @@ const STEP_KIND: Record<string, string> = { lint: 'lint', typecheck: 'types', lo
 /** Which work kind each summarisable step must report. */
 const SUMMARY_KIND: Record<string, WorkKind> = { lint: 'lint', test: 'tests' }
 
+/** A step ready to run, whichever plan it came from. */
+interface PlannedStep extends GatherStep {
+  /** It came from `GatherOptions.steps`, so its kind is taken at its word. */
+  listed: boolean
+}
+
+/** What `GatherOptions` cannot mean, said before anything runs. */
+function optionProblems(opts: GatherOptions): string[] {
+  if (!opts.steps) return []
+  const problems = stepProblems(opts.steps)
+  for (const other of ['plan', 'summaries', 'audit'] as const) {
+    if (opts[other]) problems.push('`' + other + '` shapes the default plan, and `steps` replaces it - put it on a step')
+  }
+  const skipped = (opts.skip ?? []).filter((s) => s !== 'diff' && s !== 'tree')
+  if (skipped.length > 0) problems.push('`skip` cannot leave out a listed step (' + skipped.join(', ') + ') - give the step a `skipReason`, which the bundle prints')
+  opts.steps.forEach((step) => {
+    if (step.reader && step.kind !== 'tests' && step.kind !== 'lint') problems.push('step `' + step.name + '` has a `reader`, which only a step of kind `tests` or `lint` can use')
+  })
+  return problems
+}
+
+/** `NAME=value` in front of a command line, POSIX-quoted where it needs it, so the line shown is one somebody can run. */
+function withEnv(env: Record<string, string> | undefined, command: string): string {
+  const quoted = (value: string) => (/^[\w./@+=:,-]*$/.test(value) ? value : "'" + value.replace(/'/g, "'\\''") + "'")
+  return [...Object.entries(env ?? {}).map(([name, value]) => name + '=' + quoted(value)), command].join(' ')
+}
+
 /**
  * The summary line to append to a step's output, or why there is none. A
  * summariser's answer is held to the grammar here, so a bad adapter cannot
@@ -225,8 +286,7 @@ const SUMMARY_KIND: Record<string, WorkKind> = { lint: 'lint', test: 'tests' }
  * `formatWorkSummary` would otherwise write a missing count as `0`, which is
  * an observation nobody made.
  */
-function summaryLine(step: string, summarise: Summariser, run: StepRun): { line: string } | { unavailable: string } {
-  const kind = SUMMARY_KIND[step]!
+function summaryLine(step: string, kind: WorkKind, summarise: Summariser, run: StepRun): { line: string } | { unavailable: string } {
   let result: WorkSummary | { unavailable: string }
   try {
     result = summarise(run)
@@ -247,6 +307,15 @@ export interface GatherOptions {
   out?: string
   skip?: string[]
   plan?: PlanOptions
+  /**
+   * The whole plan, in place of lint, typecheck, lockfile and test. It cannot
+   * be combined with `plan`, `summaries` or `audit`, which shape the default
+   * one: a step says its own command and its own reader, and an audit is a
+   * step of kind `audit`.
+   */
+  steps?: GatherStep[]
+  /** Where progress goes, line by line. Default: standard output. */
+  log?: (line: string) => void
   /** How many changed files to pre-fill sample-integrity quotes for. */
   sampleCap?: number
   /**
@@ -317,7 +386,7 @@ export interface GatherOptions {
  */
 export type StepOutcome =
   | { name: string; command: string; skipReason: string }
-  | { name: string; command: string; id: string; exitCode: number; stopped?: StopReason }
+  | { name: string; command: string; id: string; exitCode: number; stopped?: StopReason; /** What it printed, redacted, as the block's id was computed from it. */ output: string }
 
 /**
  * Whether a step ran and did not succeed: a non-zero exit, or stopped before
@@ -373,6 +442,9 @@ function blockOrPointer(artifact: SkeletonArtifact): string {
 }
 
 export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult> {
+  const problems = optionProblems(opts)
+  if (problems.length > 0) throw new Error(problems.join('\n'))
+  const log = opts.log ?? ((line: string) => console.log(line))
   const head = opts.head ?? 'HEAD'
   const out = opts.out ?? 'evidence.local.md'
   const skip = opts.skip ?? []
@@ -487,7 +559,7 @@ export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult>
       formatArtifact(status.command, status.output, status.exitCode, { id, commit: headSha }),
       '',
     )
-    console.log('  working tree: ' + (treeClean ? 'clean' : 'not clean - see the block above'))
+    log('  working tree: ' + (treeClean ? 'clean' : 'not clean - see the block above'))
   }
 
   // Computed fresh every run rather than left to a caller's PlanOptions, the
@@ -504,38 +576,54 @@ export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult>
 
   let testOutput: string | undefined
   const steps: StepOutcome[] = []
-  for (const step of planStepsDefault(changedFiles, skip, plan)) {
+  const planned: PlannedStep[] = opts.steps
+    ? opts.steps.map((s) => ({ ...s, listed: true }))
+    : planStepsDefault(changedFiles, skip, plan).map((s) => ({ ...s, kind: STEP_KIND[s.name]!, listed: false }))
+  for (const step of planned) {
     parts.push('## ' + step.name, '')
+    const { kind } = step
+    if (step.listed) {
+      const reads = classifyCommand([step.command, ...(step.args ?? [])].join(' '))
+      if (reads !== kind && RULE_KINDS.includes(reads)) parts.push('_Declared `' + kind + '`; the command reads as `' + reads + '`._', '')
+    }
     if (step.skipReason) {
       parts.push('_Not run: ' + step.skipReason + '._', '')
       steps.push({ name: step.name, command: step.command, skipReason: step.skipReason })
       continue
     }
     const startedAt = Date.now()
-    const res = publishable(await runAsync(step.command, { cwd: opts.repo, timeoutMs: stepTimeout(step.name, opts.timeoutMs) }))
+    const ran = await runAsync(step.command, {
+      cwd: opts.repo,
+      timeoutMs: step.timeoutMs ?? stepTimeout(step.name, opts.timeoutMs),
+      ...(step.args && { args: step.args }),
+      ...(step.env && { env: { ...process.env, ...step.env } }),
+    })
+    ran.command = withEnv(step.env, ran.command)
+    const res = publishable(ran)
     observe(step.name)
-    const summarise = opts.summaries?.[step.name as 'lint' | 'test']
+    const summarise = step.listed ? step.reader : opts.summaries?.[step.name as 'lint' | 'test']
+    const workKind = step.listed ? (kind as WorkKind) : SUMMARY_KIND[step.name]
     let noSummary: string | undefined
-    if (summarise && step.name in SUMMARY_KIND) {
+    if (summarise && workKind) {
       // A stopped run never reported a result, so nothing it left behind is
       // one - a half-written report least of all.
       const summary = res.stopped
         ? { unavailable: 'the run was stopped (' + res.stopped + ') before it reported a result' }
-        : summaryLine(step.name, summarise, { step: step.name, command: res.command, output: res.output, exitCode: res.exitCode, repo: opts.repo, startedAt })
+        : summaryLine(step.name, workKind, summarise, { step: step.name, command: res.command, output: res.output, exitCode: res.exitCode, repo: opts.repo, startedAt })
       if ('line' in summary) res.output = (res.output.trimEnd() === '' ? '' : res.output.trimEnd() + '\n') + summary.line
       else noSummary = summary.unavailable
     }
-    const id = artifactId(res.command, headSha, res.output, STEP_KIND[step.name])
-    runArtifacts.push({ id, command: res.command, commit: headSha.slice(0, 7), exitCode: res.exitCode, stopped: res.stopped, output: res.output, step: step.name })
-    steps.push({ name: step.name, command: res.command, id, exitCode: res.exitCode, ...(res.stopped && { stopped: res.stopped }) })
-    const artifact: SkeletonArtifact = { command: res.command, output: res.output, exitCode: res.exitCode, id, commit: headSha, stopped: res.stopped }
+    const id = artifactId(res.command, headSha, res.output, kind, step.listed)
+    runArtifacts.push({ id, command: res.command, commit: headSha.slice(0, 7), exitCode: res.exitCode, stopped: res.stopped, output: res.output, step: step.name, ...(step.listed && { listed: true as const }) })
+    steps.push({ name: step.name, command: res.command, id, exitCode: res.exitCode, ...(res.stopped && { stopped: res.stopped }), output: res.output })
+    const artifact: SkeletonArtifact = { command: res.command, output: res.output, exitCode: res.exitCode, id, commit: headSha, stopped: res.stopped, ...(step.listed && { step: step.name }) }
     parts.push(blockOrPointer(artifact), '')
     if (noSummary) parts.push('_No work summary: ' + noSummary + '._', '')
     // Two steps running one command (a project whose lint is its typecheck)
     // give one artifact, and one claim for it.
     if (artifactKind(artifact) !== 'diff' && !claimArtifacts.some((a) => a.id === id)) claimArtifacts.push(artifact)
-    if (step.name === 'test') testOutput = res.output
-    console.log('  ' + step.name + ': exit ' + res.exitCode + (res.stopped ? ' (' + res.stopped + ')' : ''))
+    if (kind === 'tests') testOutput = testOutput === undefined ? res.output : testOutput + '\n' + res.output
+    log('  ' + step.name + ': exit ' + res.exitCode + (res.stopped ? ' (' + res.stopped + ')' : ''))
   }
 
   // Derived from the test step's own output above, not a command run in its
@@ -551,7 +639,7 @@ export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult>
     observe('dependency audit')
     const id = artifactId(res.command, headSha, res.output)
     runArtifacts.push({ id, command: res.command, commit: headSha.slice(0, 7), exitCode: res.exitCode, stopped: res.stopped, output: res.output, step: 'audit' })
-    steps.push({ name: 'audit', command: res.command, id, exitCode: res.exitCode, ...(res.stopped && { stopped: res.stopped }) })
+    steps.push({ name: 'audit', command: res.command, id, exitCode: res.exitCode, ...(res.stopped && { stopped: res.stopped }), output: res.output })
     const artifact: SkeletonArtifact = { command: res.command, output: res.output, exitCode: res.exitCode, id, commit: headSha, stopped: res.stopped }
     parts.push(
       '## dependency audit',
@@ -562,7 +650,7 @@ export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult>
       '',
     )
     claimArtifacts.push(artifact)
-    console.log('  dependency audit: exit ' + res.exitCode + (res.stopped ? ' (' + res.stopped + ')' : ''))
+    log('  dependency audit: exit ' + res.exitCode + (res.stopped ? ' (' + res.stopped + ')' : ''))
   }
 
   const claimSkeleton = generateClaimSkeleton(claimArtifacts)
@@ -622,7 +710,7 @@ export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult>
 
   const bundle = parts.join('\n')
   writeFileSync(out, bundle, 'utf8')
-  console.log('\nwrote ' + out + ' - cite these blocks and claims instead of asserting what they would have said')
+  log('\nwrote ' + out + ' - cite these blocks and claims instead of asserting what they would have said')
 
   let runId: string | undefined
   if (!notSealedBecause && firstCheckpoint && checkpoint) {
@@ -638,9 +726,9 @@ export async function gatherEvidence(opts: GatherOptions): Promise<GatherResult>
       base: opts.base,
     })
     runId = published.seal.runId
-    console.log('sealed as run ' + runId + (checkpoint.coverage === 'partial' ? ' (partial coverage: ' + checkpoint.partialBecause.join('; ') + ')' : '') + '\n')
+    log('sealed as run ' + runId + (checkpoint.coverage === 'partial' ? ' (partial coverage: ' + checkpoint.partialBecause.join('; ') + ')' : '') + '\n')
   } else {
-    console.log('not sealed: ' + notSealedBecause + '\n')
+    log('not sealed: ' + notSealedBecause + '\n')
   }
   return {
     headSha,

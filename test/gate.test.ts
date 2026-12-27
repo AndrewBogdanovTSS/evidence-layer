@@ -67,6 +67,28 @@ function receiptFor(dir: string): string {
 const gateJournal = (dir: string) => readJournal(join(stateDir(dir)!, 'journal.jsonl'))
 
 describe('session-start', () => {
+  it('lists the claims of a listed step under its name, as the bundle does, and of a default step without one', () => {
+    const dir = repo()
+    const head = sh(dir, 'rev-parse', 'HEAD')
+    const listed = artifactId('npm pack', head, 'ok', 'package', true)
+    const plain = artifactId('pnpm test', head, TESTS_OUTPUT)
+    const fp = sourceFingerprint(dir, ['review.md', 'evidence.local.md'])
+    if ('unverifiable' in fp) throw new Error(fp.unverifiable)
+    publishRun(dir, {
+      headSha: head,
+      source: fp.fingerprint,
+      excluded: ['evidence.local.md', 'review.md'],
+      bundle: [formatArtifact('npm pack', 'ok', 0, { id: listed, commit: head }), formatArtifact('pnpm test', TESTS_OUTPUT, 0, { id: plain, commit: head }), ''].join('\n\n'),
+      artifacts: [
+        { id: listed, command: 'npm pack', exitCode: 0, output: 'ok', step: 'pack', listed: true },
+        { id: plain, command: 'pnpm test', exitCode: 0, output: TESTS_OUTPUT, step: 'test' },
+      ],
+    })
+    const decision = start(dir)
+    expect(decision.action === 'context' && decision.text).toContain('**Claim**: Step `pack` exits 0.')
+    expect(decision.action === 'context' && decision.text).toContain('**Claim**: The test suite ran 3 passing tests and reports no failures.')
+  })
+
   it('hands the agent the claim grammar and says whether evidence is sealed', () => {
     const decision = start(repo())
     expect(decision.action).toBe('context')
@@ -264,6 +286,71 @@ describe('stop - the seal', () => {
     expect(stop(dir).level).toBe('unverifiable')
     expect(stop(dir).action).toBe('allow')
     expect(stop(dir, { strict: true }).action).toBe('block')
+  })
+})
+
+// DEC-0014, option O4: observed by default, blocked for whoever asked for the stricter trade.
+describe('stop - a result the final message states as prose, under strict', () => {
+  const PROSE = 'Done. I ran the full test suite and all 12 tests pass.'
+  const strict: GateOptions = { strict: true }
+
+  it('blocks it, and the fix it hands over passes as it stands', () => {
+    const dir = repo()
+    start(dir)
+    const decision = stop(dir, strict, { message: PROSE })
+    expect(decision).toMatchObject({ action: 'block', outcome: 'checked', level: 'unverifiable' })
+    expect(decision.findings.map((f) => [f.code, f.level, f.file])).toEqual([['claims/unclaimed-result', 'unverifiable', 'final message']])
+    const reason = decision.action === 'block' ? decision.reason : ''
+    expect(reason).toContain('"I ran the full test suite and all 12 tests pass."')
+
+    const pasted = /\*\*Claim\*\*: .*\n\s*\*\*Grounding\*\*: UNVERIFIED/.exec(reason)![0]
+    expect(pasted).toContain('all 12 tests pass')
+    expect(stop(dir, strict, { message: 'Done.\n\n' + pasted })).toMatchObject({ action: 'allow', outcome: 'checked', level: 'pass' })
+  })
+
+  it('hands over the claims the current run backs, and one of them passes in its place', () => {
+    const dir = repo()
+    start(dir)
+    const { id } = sealTests(dir)
+    const decision = stop(dir, strict, { message: PROSE })
+    const ready = new RegExp('\\*\\*Claim\\*\\*: .*\\n\\*\\*Grounding\\*\\*: VERIFIED\\[' + id + '[^\\n]*').exec(decision.action === 'block' ? decision.reason : '')![0]
+    expect(stop(dir, strict, { message: 'Done.\n\n' + ready })).toMatchObject({ action: 'allow', level: 'pass' })
+    // A claim beside it does not cover for it: the sentence is still outside.
+    expect(stop(dir, strict, { message: ready + '\n\nLint is clean.' }).action).toBe('block')
+  })
+
+  it('leaves an opinion, a plan and a reply that names no run alone', () => {
+    const dir = repo()
+    start(dir)
+    for (const message of ['This will be hard to maintain.', 'The tests should pass once the fixture lands.', 'It works now.']) {
+      expect(stop(dir, strict, { message }), message).toMatchObject({ action: 'allow', outcome: 'nothing-to-check' })
+    }
+  })
+
+  it('takes strict to block - neither of the trades it is made of does - and spends the same retry budget', () => {
+    const dir = repo()
+    start(dir)
+    expect(stop(dir, { keepBlocking: true, failClosed: true }, { message: PROSE })).toMatchObject({ action: 'allow', outcome: 'nothing-to-check' })
+    const actions = [1, 2, 3].map(() => stop(dir, strict, { message: PROSE }).action)
+    expect(actions).toEqual(['block', 'block', 'allow'])
+    expect(stop(dir, { ...strict, keepBlocking: true }, { message: PROSE }).action).toBe('block')
+  })
+
+  it('says so when the session starts, and says prose is not checked where it is not', () => {
+    const textOf = (d: GateDecision) => (d.action === 'context' ? d.text : '')
+    expect(textOf(start(repo()))).toContain('Ordinary prose is not checked')
+    const told = textOf(start(repo(), 's1', strict))
+    expect(told).toContain('a result stated in ordinary prose blocks the stop')
+    expect(told).not.toContain('Ordinary prose is not checked')
+  })
+
+  it('journals the block with the sentence once, counted as the observation is', () => {
+    const dir = repo()
+    start(dir)
+    stop(dir, strict, { message: PROSE })
+    const [entry] = gateJournal(dir)
+    expect(entry).toMatchObject({ outcome: 'unverifiable', gate: { action: 'block', outcome: 'checked', unclaimed: 1 } })
+    expect(entry!.findings).toEqual(['unclaimed result: I ran the full test suite and all 12 tests pass.'])
   })
 })
 

@@ -24,6 +24,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import type { CodedFinding } from './codes'
+import { readStepList } from './step-list'
 
 export interface Invariant {
   text: string
@@ -167,14 +168,6 @@ export function triggerSources(repo: string): { sources: TriggerSource[]; unread
 }
 
 /**
- * Every command a wired trigger can reach, and the trigger that reaches it
- * first.
- *
- * The trigger files are expanded through `package.json` scripts, because a
- * hook that runs `pnpm check:all` also reaches everything that script runs,
- * and through the source of any script file a script invokes in turn.
- */
-/**
  * The project's package scripts, or why there are none to read. A repository
  * with no `package.json` - a Python or Go project - has no scripts for an
  * invariant to name, which is a thing this cannot check, not a crash.
@@ -193,10 +186,29 @@ export function packageScripts(repo: string): { scripts: Record<string, string> 
   return { scripts: Object.fromEntries(Object.entries(scripts).filter((e): e is [string, string] => typeof e[1] === 'string')) }
 }
 
+// `evidence-layer gather` however it is started - through a package manager's
+// runner, from a build (`evidence-layer.mjs`) or from source - and the flags
+// after it, up to the end of that command.
+const GATHER_RE = /\bevidence-layer(?:\.[cm]?[jt]s)?["']?\s+gather\b([^\n;&|]*)/g
+
+/**
+ * Every command a wired trigger can reach, and the trigger that reaches it
+ * first.
+ *
+ * The trigger files are expanded through `package.json` scripts, because a
+ * hook that runs `pnpm check:all` also reaches everything that script runs,
+ * through the source of any script file a script invokes in turn, and through
+ * the project's own list of steps, which `evidence-layer gather` runs. A step
+ * marked `"on": "ci"` is reached only by a trigger that passes `--all`: a
+ * hook that leaves it out does not enforce anything it checks. A list that
+ * does not read reaches nothing - the gather would refuse it too.
+ */
 export function traceTriggers(repo: string): { reached: Map<string, TriggerSource>; unread: string[] } {
   const read = packageScripts(repo)
   const scripts = 'scripts' in read ? read.scripts : {}
   const { sources, unread } = triggerSources(repo)
+  const listed = readStepList(repo)
+  const waiting = new Set('list' in listed ? listed.list?.steps : [])
 
   // npm special-cases four script names (`test`, `start`, `stop`, `restart`)
   // to run without the word `run` - `npm test`, not `npm run test`. A scanner
@@ -212,6 +224,14 @@ export function traceTriggers(repo: string): { reached: Map<string, TriggerSourc
   const queue = [...sources].sort((a, b) => Number(b.azure) - Number(a.azure)).map((s) => ({ text: s.text, via: s }))
   while (queue.length > 0) {
     const { text, via } = queue.pop()!
+    for (const [, flags] of text.matchAll(GATHER_RE)) {
+      const all = /(?:^|\s)--all\b/.test(flags!)
+      for (const step of waiting) {
+        if (step.on === 'ci' && !all) continue
+        waiting.delete(step)
+        queue.push({ text: step.command, via })
+      }
+    }
     for (const [name, body] of Object.entries(scripts)) {
       const escaped = name.replace(/[:*]/g, '\\$&')
       const patterns = ['(?:pnpm|npm run|yarn)\\s+(?:run\\s+)?' + escaped + '\\b']

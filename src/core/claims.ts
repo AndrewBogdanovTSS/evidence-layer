@@ -75,6 +75,7 @@
  * pointed at on purpose rather than left nearby.
  */
 import { ARTIFACT_ID_RE, artifactKind, fencedLineNumbers, findArtifactBlocks, parseWorkSummary, workDone } from './artifact'
+import { isOwnKind } from './kinds'
 import type { ArtifactBlock, StopReason } from './artifact'
 import type { CodedFinding } from './codes'
 import { admitsFailure, evaluatePredicates, parsePredicates, suggestPredicates } from './predicates'
@@ -304,6 +305,9 @@ export function kindsNamed(text: string): string[] {
   return KIND_WORDS.filter(([, , words]) => words.test(text)).map(([kind]) => kind)
 }
 
+/** A step called by its name, as the skeleton writes it: "Test step `unit` ran ...". */
+const STEP_NAME_RE = /\bstep `[^`]+`/gi
+
 const kindName = (kind: string): string => KIND_WORDS.find(([k]) => k === kind)?.[1] ?? kind
 
 type Counts = Record<string, number>
@@ -400,13 +404,19 @@ function statedCounts(text: string): StatedCount[] {
  * before the outcome, because a verdict on the wrong run says nothing about
  * the claim. A claim that names several kinds passes if one is the run's; a
  * claim that names none, or a run whose kind no word names (a diff, a
- * fingerprint, a project's own command), is held to nothing - there is
- * nothing in the sentence to compare.
+ * fingerprint, a command nobody said the kind of), is held to nothing - there
+ * is nothing in the sentence to compare.
+ *
+ * A kind of the project's own is not one of those. The project said what the
+ * step is, and it is not a test run, so "all tests pass" over a passing
+ * package check is the wrong block as surely as it is over a lint run
+ * (DEC-0015). A step's name is left out of the reading: "step `test-size`
+ * exits 0" says nothing about tests.
  */
 export function kindProblem(artifact: OutcomeArtifact, claimText: string): { detail: string; named: string[] } | null {
   const kind = artifactKind(artifact)
-  const named = kindsNamed(claimText)
-  if (!KIND_WORDS.some(([k]) => k === kind) || named.length === 0 || named.includes(kind)) return null
+  const named = kindsNamed(claimText.replace(STEP_NAME_RE, 'step'))
+  if (!(isOwnKind(kind) || KIND_WORDS.some(([k]) => k === kind)) || named.length === 0 || named.includes(kind)) return null
   return {
     named,
     detail: 'is about ' + named.map(kindName).join(' and ') + ', but cites `' + artifact.command + '`, a ' + kindName(kind) + ' run',
@@ -1235,9 +1245,9 @@ export interface UnclaimedResult {
  * beyond them: "it works now" names no run and is not one; neither is a
  * question, a plan or an instruction.
  *
- * Observation, not a verdict - see DEC-0014. It is English and it is a
- * pattern over prose, so it is wrong in both directions; what it is for is
- * counting how often a result is reported where nothing checks it.
+ * It is English and it is a pattern over prose, so it is wrong in both
+ * directions: a warning in a review, a count on a stop's journal entry, and a
+ * block only at a gate set to `strict` - see DEC-0014.
  *
  * A `**Claim**:` line and everything down to the next blank line is the
  * claim's own - its grounding, its numbered chain - and is not read here.

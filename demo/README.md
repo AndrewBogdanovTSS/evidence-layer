@@ -54,11 +54,15 @@ pnpm evidence --base origin/master
 pnpm evidence --base origin/master --head 6d2adf6
 ```
 
-Run from inside this repository - gathering is dev tooling, not part of the
-published CLI. The first writes `evidence.local.md`: the diff summary, git
-status, a lockfile check, the lint, the typecheck and the tests, each as its
-own artifact block, with any skipped step recorded *as skipped*. The second is
-refused, because the working tree is not at the commit being asked for.
+Run from inside this repository. Both are `evidence-layer gather` over the
+steps in its `package.json`. The first writes `evidence.local.md`: the diff
+summary, git status, the typecheck, a lockfile check and the tests, each as its
+own artifact block. The second is refused, because the working tree is not at
+the commit being asked for.
+
+For a step evidence-layer has never heard of, see
+[the example project](../examples/plain-node-project/README.md#a-step-of-its-own):
+it lists its own `smoke` check, and says how to break it.
 
 ### 3 - equality, not ancestry
 

@@ -19,42 +19,38 @@ otherwise write "the tests pass" because it is a plausible next sentence.
 npm install --save-dev evidence-layer
 ```
 
-**2. Write the gather script.** Gathering is a library call in a script you
-own, because which commands are your project's, and how long they may take,
-is yours to say:
-
-```js
-// scripts/evidence.mjs
-import { gatherEvidence, stepFailed } from 'evidence-layer'
-import { summariseNodeTest } from 'evidence-layer/adapters/test-reports'
-
-const at = process.argv.indexOf('--base')
-const result = await gatherEvidence({
-  repo: process.cwd(),
-  base: at === -1 ? 'origin/main' : process.argv[at + 1],
-  summaries: { test: summariseNodeTest() },
-})
-if (result.steps.some(stepFailed)) process.exitCode = 1
-```
-
-With nothing else it runs your `lint`, `typecheck` and `test` scripts and a
-lockfile check, and skips one you do not have, saying so. `plan` replaces a
-command (`testCommand: () => 'pytest -q --junitxml=reports/junit.xml'`),
-`skip` drops a step, and `summaries` says how to read how much a step checked:
-`summariseNodeTest`, `summariseVitest`, `summarisePytest` or `summariseJUnit`.
-Give the test step a summariser. Without one a block says a command exited 0
-and nothing about how many tests ran, and "all 71 tests pass" has no number to
-be held to.
-
-Add it to `package.json`, and say how it is called, so that every message
-telling a writer to gather again can name the command:
+**2. List the steps.** Which commands are your project's, and how long they
+may take, is yours to say. `npx evidence-layer init steps` writes a first list
+from the scripts it finds; edit it into the checks you want run on every
+change:
 
 ```json
 {
-  "scripts": { "evidence": "node scripts/evidence.mjs" },
-  "evidenceLayer": { "gather": "npm run evidence -- --base origin/main" }
+  "scripts": { "evidence": "evidence-layer gather" },
+  "evidenceLayer": {
+    "base": "origin/main",
+    "steps": [
+      { "name": "lint", "kind": "lint", "command": "npm run lint" },
+      { "name": "test", "kind": "tests", "command": "npm test", "reader": "node-test" },
+      { "name": "package", "kind": "package", "command": "npm run package-check" }
+    ]
+  }
 }
 ```
+
+The list is the whole plan. A `kind` that is not `lint`, `types`, `tests`,
+`lockfile` or `audit` is a word of your own, for a check this package has never
+heard of: [the README](../README.md#your-own-steps) has the rules, and
+[the example](../examples/plain-node-project/README.md#a-step-of-its-own) a step
+to break. Give the test step a `reader` - `vitest`, `node-test`, `pytest` or
+`{ "junit": "<report file>" }`. Without one a block says a command exited 0 and
+nothing about how many tests ran, and "all 71 tests pass" has no number to be
+held to.
+
+When a defect gets past the list, ask which step would have caught it, and add
+that step. Steps that depend on the diff are a script instead, which calls
+`gatherEvidence({ repo, base, steps })` and exits 1 when
+`result.steps.some(stepFailed)`.
 
 Put `evidence.local.md` in `.gitignore`. It is one working copy's evidence,
 not history.
@@ -70,7 +66,7 @@ again after upgrading the package. Codex runs a project's hooks only once you
 trust them, in `/hooks`.
 
 **4. Gather in CI.** The job that runs your tests becomes the job that
-gathers: the script exits 1 when a step failed, after writing the bundle, so
+gathers: it exits 1 when a step failed, after writing the bundle, so
 the suite runs once. Upload `evidence.local.md` as an artifact.
 [The example's workflow](../examples/plain-node-project/.github/workflows/ci.yml)
 is the layout, and
@@ -236,6 +232,7 @@ switched on before its report is clean teaches people to route around it.
 | the gate, on errors | blocks twice in an episode, then lets the stop through with the errors attached | `--keep-blocking`: never runs out of blocks |
 | the gate, when it cannot run | the session goes on, and is told why | `--fail-closed`: blocks |
 | the gate, on `unverifiable` | a message | `--strict`: blocks, and both of the above |
+| the gate, on a result the final reply states as prose | counted in its journal | `--strict`: blocks, with the sentence as a claim to paste |
 
 Pass the gate's flags to `init`, which writes them into the hooks. `--strict`
 on `claims` is what turns a result stated as prose and unchecked provenance
@@ -259,7 +256,8 @@ npx evidence-layer journal report --include-gate
   right, and say so: `journal tag <id> real --gate`, or `false`. A check that
   is mostly false is one to loosen; the counts are how you know which.
 - **Results stated outside a claim.** Listed with the sentence, and tagged the
-  same way.
+  same way. Whether they ever block without `--strict` is decided from these
+  tags.
 - **Misses.** When a commit fixes a bug a review let through, say so in the
   commit: `Missed-By: <review or pull request>`. `governance` records it into
   `journal.jsonl`, which is committed. `Missed-By: none` is the answer when no

@@ -107,23 +107,48 @@ to make it fit - `run`, `capture`, `report`, `exitCodeFor`, `formatArtifact`,
 `artifactId` - so the check you write is a dozen lines of your own facts rather
 than a dozen lines of argument parsing and output formatting.
 
+Then put its command on the project's list of steps (step 3), under a kind of
+your own. From there it is sealed with the rest, and a claim can cite it.
+
 The moment a check like that is smuggled into `src/core/`, the package stops
 being portable and starts being one project's tooling with a wider README.
 
-### 3. `pnpm evidence --base <ref> --head <ref>` - gather before you write
+### 3. `evidence-layer gather --base <ref>` - gather before you write
 
-Runs the diff summary, the lint, the typecheck, a lockfile check and the
-tests, and writes them into `evidence.local.md` as artifact blocks a review
+Runs the diff summary and the project's checks, and writes them into `evidence.local.md` as artifact blocks a review
 can cite - alongside the working tree's own `git status`, reported for the
-same reason the guard below exists: lint, typecheck and tests read the tree as
-it sits, not the diff, so anything sitting on top of the reviewed commit
+same reason the guard below exists: the checks read the tree as it
+sits, not the diff, so anything sitting on top of the reviewed commit
 shaped their result without ever appearing in it.
 
-Two more sections are opt-in, not planned by default, because neither makes
+The checks are the project's own list, `evidenceLayer.steps` in `package.json`
+(or `steps` in `evidence-layer.json`, where there is no `package.json`):
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `name` | yes | Which step it is. Unique, lower-case letters, digits and hyphens. `diff`, `uncommitted` and `tree` are taken |
+| `kind` | yes | Which rules a claim over it is held to: `lint`, `types`, `tests`, `lockfile`, `audit`, or a word of the project's own, in lower-case letters. `cmd`, `diff`, `tree` and `engine` are taken |
+| `command` | yes | One command line |
+| `reader` | no | Where a `tests` step's counts are read from: `vitest`, `node-test`, `pytest`, or `{ "junit": path }` |
+| `timeoutMs` | no | Default 300 000 |
+| `on` | no | `"ci"`: the step runs only under `--all`, and the bundle says so when it did not |
+| `why` | no | For whoever reads the list. Never printed |
+
+A field the version does not know, a repeated name or a kind that is taken
+stops the gather before anything runs, with exit 2: a typo must not become a
+step that quietly does not run. `--base` falls back to `evidenceLayer.base`.
+With no list, the plan is what an ordinary Node project already has names for:
+its `lint`, `typecheck` and `test` scripts and a pnpm lockfile check. `init
+steps` writes that plan down as a first list. `--quiet` prints one line and the
+last 20 lines of each failed step, for a commit hook
+([DEC-0015](decisions/0015-a-project-lists-its-own-steps.md)).
+
+Two more sections are opt-in, and only for a script that calls
+`gatherEvidence` with the default plan, because neither makes
 the same kind of claim as the rest of the bundle: a coverage summary, parsed
 out of whatever the test step already printed if you supply a parser (see
 `adapters/node-default`'s `parseCoverageSummary` for the one reporter format
-recognised out of the box); and `pnpm evidence --audit`, which runs `pnpm
+recognised out of the box); and `audit: true`, which runs `pnpm
 audit` and labels it point-in-time, because unlike a lint violation or a
 failing test, a fresh advisory against an unpinned transitive dependency can
 appear with no code change at all.
@@ -169,7 +194,9 @@ An id says what kind of run it names - `tests-a3f91c`, `lint-...`,
 the command when the package recognises it, and from the step that ran it when
 it does not: the gatherer knew `make check` was the test step, and guessing
 again from the command's text would throw that away and switch the test rules
-off.
+off. For a step on the project's list the declared kind is the kind, whatever
+the command reads as: `pnpm test:types` is a typecheck. When the two disagree
+the bundle says so under the step's heading.
 
 What a step printed is redacted before any of this: the value of every
 environment variable whose name says it is a secret (`GITHUB_TOKEN`,
@@ -185,16 +212,16 @@ The bundle header names the command that gathers it and the base it gathered
 against, and the seal records both. The runtime gate names them whenever it
 tells an agent to gather: `evidenceLayer.gather` in the project's package.json
 when set, otherwise the command the current run recorded, otherwise `<package
-manager> run evidence` when there is an `evidence` script. A block that backs a
+manager> run evidence` when there is an `evidence` script, otherwise
+`evidence-layer gather` when the project lists its steps. A block that backs a
 suggested claim is printed once, under *Suggested claims* with that claim; its
 step's section points there.
 
 A step that fails still gets its block - a failing run is evidence - and the
 gather goes on. What it returns says how each one ended: `steps`, one entry per
 planned step with its exit code and stop reason or the reason it was skipped,
-and `stepFailed(step)` to read one. `pnpm evidence` and the example's
-`scripts/evidence.mjs` exit 1 when one failed, after writing the bundle, so a
-CI job can run the gather *instead of* its test step rather than as well as it:
+and `stepFailed(step)` to read one. `evidence-layer gather`
+exits 1 when one failed, after writing the bundle, so a CI job can run the gather *instead of* its test step rather than as well as it:
 the job fails when the suite does, and the suite runs once.
 
 ### 4. `pnpm check:claims <review.md>` - is every claim backed?
@@ -292,9 +319,9 @@ sentence that names no kind of run ("it works now"), or that asks, plans or
 instructs ("make sure the tests pass"), is not one; nor is what is inside
 backticks, which is a quoted path or command (`tests/clean.test.ts`), not a
 statement. It is a pattern over
-English prose and will be wrong in both directions, so it is observed, not
-enforced: whether it ever does more is
-[DEC-0014](decisions/0014-results-stated-as-prose.md)'s question.
+English prose and will be wrong in both directions, so nothing fails on it by
+default. The runtime gate counts it in a final reply, and blocks on it only
+under `--strict` ([DEC-0014](decisions/0014-results-stated-as-prose.md)).
 
 Try it on the fixtures:
 
@@ -430,6 +457,10 @@ which no file shows, and the pass says so. A template from another repository,
 or with a computed path, cannot be read here: while one is unread, an invariant
 nothing readable reaches is `governance/template-unread`, `unverifiable` -
 not an error that might be wrong, and not a pass.
+
+A trigger that runs `evidence-layer gather` reaches the command of every step
+on the project's list, so an invariant can name `pnpm test:unit` itself. A step
+marked `"on": "ci"` is reached only by a trigger that passes `--all`.
 
 That matters because of the least interesting and most common failure in this
 whole area: the rule was written, the tool was built, the documentation said it
@@ -607,7 +638,7 @@ gets switched off. Inside one retry episode it blocks at most twice, then lets
 the stop through with the errors attached; and it fails open - if it cannot
 run, the session goes on and is told why. `--keep-blocking` and
 `--fail-closed` are the stricter trade for each, and `--strict` is both, with
-`unverifiable` blocking too. A fresh clone with nothing installed is told the
+`unverifiable` blocking too, and a result the final reply states as prose. A fresh clone with nothing installed is told the
 gate is inactive and how to change that, through the hook protocol, rather
 than the hook failing where nobody reads it.
 
@@ -684,7 +715,7 @@ pass and one naming each way it fails. Every code, and nothing else:
 | `claims/outcome-mismatch` | the cited artifact's exit code or summary contradicts what the claim says |
 | `claims/failing-run` | the cited run exited non-zero, and nothing in the claim says it failed |
 | `claims/predicate-unmet` | the cited artifact does not satisfy a predicate the claim states |
-| `claims/kind-mismatch` | the claim names a kind of run - tests, lint, typecheck - and cites a run of another kind |
+| `claims/kind-mismatch` | the claim names a kind of run - tests, lint, typecheck - and cites a run of another kind, a project's own kind included |
 | `claims/count-mismatch` | a count the claim states is not the count the cited run's work summary carries |
 | `claims/verified` | a `VERIFIED[id]` claim is backed by the artifact it names |
 | `claims/no-nearby-artifact` | a bare `VERIFIED` has no artifact block close enough below it |

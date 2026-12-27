@@ -1,17 +1,24 @@
 ---
 id: DEC-0014
-status: proposed
+status: accepted
 date: 2026-11-14
+decided: 2026-12-27
 supersedes: null
-invariants: []
-review_by: null
-decide_by: 2026-12-31
+invariants:
+  - A sentence that names no kind of run, and one that asks, plans or instructs, is never an unclaimed result; enforced by `pnpm test`.
+  - A final reply's unclaimed result blocks a stop only under `--strict`; without it the stop says nothing about it and counts it in the gate's journal; enforced by `pnpm test`.
+  - Such a block spends the same retry budget as any other, and the fix it hands over passes the next stop as it stands; enforced by `pnpm test`.
+review_by: 2027-12-27
 enforce_owner: Andrii Bohdanov
 ---
 
 # DEC-0014: what the layer does about a result stated as prose
 
-Draft. It records the one change in
+**Accepted on 2026-12-27 as O4, which ships in 0.23.0. O3, a block by default,
+is not** - see [the decision](#the-decision) below; what follows up to there is
+the draft as it was proposed, kept as written.
+
+It records the one change in
 [the roadmap](../plans/review-and-roadmap-2026-11.md) that reverses something
 the README says on purpose - "prose outside a `**Claim**:` line is never
 graded" - so that it is decided once, rather than arrived at one release at a
@@ -103,11 +110,38 @@ then **O4**, then **O3** by default - and O3 only when both hold:
 
 Written down now, so the threshold is not chosen when the numbers are in.
 
-## Invariants (once accepted)
+## The decision
 
-Candidates, each enforced by `pnpm test`:
+Decided by the maintainer on 2026-12-27, on the recommendation of
+[the roadmap](../plans/roadmap-2026-11-16.md).
 
-- A sentence that names no kind of run is never an unclaimed result.
-- A question, a plan or an instruction is never an unclaimed result.
-- A final reply's unclaimed result blocks a stop only under the policy this
-  record sets, and never outside the retry budget.
+**O4 is accepted.** A result the final reply states as prose blocks the stop
+under `--strict`, and is counted and nothing more without it. It needs no
+data: whoever passes `--strict` asked for the stricter trade. Settled in the
+building:
+
+- The finding is `claims/unclaimed-result`, as in a review, and at the gate it
+  is `unverifiable`: the sentence may well be true, and what is wrong is that
+  nothing checked it. Only `--strict` blocks on that level, which is the
+  policy without a rule of its own.
+- The reason carries the sentence as a claim marked `UNVERIFIED`, and the
+  claims the current run backs when there are any. Either passes the next stop
+  as pasted. That is what a sentence the pattern misread costs.
+- A claim beside the sentence does not cover for it. Whether the two say the
+  same thing is a judgement, and the fix is to delete the sentence.
+- The hook's `--strict` includes `--keep-blocking`, so there the retry budget
+  does not run out over this, as over nothing else. A caller of `decide` that
+  sets `strict` alone gets the budget.
+- At session start a strict gate says so. It used to tell every agent that
+  ordinary prose is not checked, which would now be false.
+- A review file is as it was: a warning, which `claims --strict` fails on and
+  the gate does not block on.
+
+**O3 is not accepted, and its threshold stands as written:** thirty stops
+tagged by hand, at most three of them false. The first of its two conditions
+holds since 0.20.0. On the day of this decision the gate's journal in the
+maintainer's checkout had five such stops in thirty-six, none of them tagged.
+Blocking by default on that would be choosing the threshold when the numbers
+are in.
+
+**O2 is not accepted:** it tells the person and changes nothing the agent does.

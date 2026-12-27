@@ -55,6 +55,26 @@
     ],
     "claimsAgainst": [
       "bundle"
+    ],
+    "base": "origin/master",
+    "steps": [
+      {
+        "name": "types",
+        "kind": "types",
+        "command": "pnpm typecheck",
+        "why": "There is no linter here: the rule that mattered is test/boundary.test.ts, and the typechecker covers the rest."
+      },
+      {
+        "name": "lockfile",
+        "kind": "lockfile",
+        "command": "pnpm install --frozen-lockfile --lockfile-only"
+      },
+      {
+        "name": "suite",
+        "kind": "tests",
+        "command": "pnpm test",
+        "reader": "vitest"
+      }
     ]
   },
   "bin": {
@@ -81,7 +101,7 @@
     "check:all": "tsx scripts/governance.ts",
     "ci:local": "tsx scripts/ci-local.ts",
     "ci:summary": "tsx bin/evidence-layer.ts ci-summary",
-    "evidence": "tsx scripts/gather-evidence.ts",
+    "evidence": "tsx bin/evidence-layer.ts gather",
     "journal:report": "tsx bin/evidence-layer.ts journal report",
     "journal:tag": "tsx bin/evidence-layer.ts journal tag",
     "hooks:install": "git config core.hooksPath .githooks",

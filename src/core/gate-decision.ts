@@ -51,7 +51,10 @@ export interface GateOptions {
   failClosed?: boolean
   /** Never let an episode run out of blocks: keep blocking until the check is clean. */
   keepBlocking?: boolean
-  /** Also block on `unverifiable` - a check that could not be completed is not a clean one. */
+  /**
+   * Also block on `unverifiable` - a check that could not be completed is not a clean one - and on a
+   * result the final message states as prose, where nothing checks it (DEC-0014).
+   */
   strict?: boolean
   /** Blocks per retry episode before the gate lets the agent through. Default 2. */
   maxBlocks?: number

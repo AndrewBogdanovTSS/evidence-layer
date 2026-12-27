@@ -38,20 +38,29 @@
  * instead of `node_modules/evidence-layer`, which a package never has of
  * itself - for Claude Code through the plugin's launcher, which says the gate
  * is inactive when the checkout is not built rather than failing the hook.
+ *
+ * `init steps` is the other thing a project sets up once - its list of steps.
+ * It shares nothing with the hooks but the name, and lives in `init-steps.ts`.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { EXIT, help, parseArgs, usage } from '../core/cli'
+import { runInitSteps } from './init-steps'
 
 const HELP = `
 evidence-layer init claude|codex [--local] [--dry-run] [--repo <path>] [--review <paths>]
                                  [--fail-closed] [--keep-blocking] [--strict]
+evidence-layer init steps [--dry-run] [--repo <path>]
 
 Adds the runtime gate's hooks to .claude/settings.json (or, with --local, to
 .claude/settings.local.json, which is not meant to be committed), or for codex
 to .codex/hooks.json. Keeps every hook that is not evidence-layer's; replaces
 evidence-layer's own in place.
+
+\`init steps\` writes a first \`evidenceLayer.steps\` list into package.json, from
+the lint, typecheck and test scripts and the pnpm lockfile it finds. It never
+changes a list that is there.
 
   --local     claude only: write settings.local.json
   --dry-run   print the file it would write, and write nothing
@@ -173,6 +182,7 @@ export function run(argv: string[]): void {
   const args = parseArgs(argv)
   if (args.help) help(HELP)
   const [host] = args._ as string[]
+  if (host === 'steps') runInitSteps(typeof args.repo === 'string' ? args.repo : process.cwd(), args['dry-run'] === true)
   if (host !== 'claude' && host !== 'codex') usage(HELP)
   if (host === 'codex' && args.local === true) usage(HELP)
 

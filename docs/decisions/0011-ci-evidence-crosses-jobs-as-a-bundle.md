@@ -5,7 +5,7 @@ date: 2026-10-25
 supersedes: null
 invariants:
   - A block a review cites passes `claims --bundle` only when it is canonically the block the bundle carries under that id, and a bundle file that is not there is bad usage, exit 2; enforced by `pnpm test`.
-  - A gather reports how every planned step ended, and the gather scripts in this repository and its example exit 1 when a step failed, after writing the bundle; enforced by `pnpm test`.
+  - A gather reports how every planned step ended, and `evidence-layer gather`, which this repository and its example run, exits 1 when a step failed, after writing the bundle; enforced by `pnpm test`.
   - The action refuses `bundle` for an installed package that does not declare `claimsAgainst` `bundle`, rather than passing a review nothing held to the bundle; enforced by `pnpm test`.
 review_by: 2027-10-25
 enforce_owner: Andrii Bohdanov
@@ -39,6 +39,8 @@ since the model then reads what ran instead of running it:
    reason or the reason it was skipped, and `stepFailed` reads one. A failing
    step still gets its block. `pnpm evidence` and the example's
    `scripts/evidence.mjs` exit 1 when a step failed, after writing the bundle.
+   (Since 0.23.0 both are `evidence-layer gather`, which does the same:
+   [DEC-0015](0015-a-project-lists-its-own-steps.md).)
 2. `claims --bundle <file>` holds every cited block to a bundle file: the id
    must be one the bundle carries, and the block canonically identical to it
    (`bundle/not-gathered`, `bundle/edited`, `bundle/provenance`; a file that is

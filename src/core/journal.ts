@@ -65,8 +65,9 @@ export interface JournalEntry {
     elapsedMs: number
     /**
      * How many sentences in the final reply reported what a run showed
-     * outside any `**Claim**:` line (`unclaimedResults`). Observed, never
-     * acted on - see DEC-0014. Absent when there were none. Since 0.20.0.
+     * outside any `**Claim**:` line (`unclaimedResults`). Counted at every
+     * stop, and acted on only by a strict gate - see DEC-0014. Absent when
+     * there were none. Since 0.20.0.
      */
     unclaimed?: number
   }

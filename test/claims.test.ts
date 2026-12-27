@@ -187,7 +187,7 @@ describe('the bare VERIFIED cutover', () => {
   })
 })
 
-// DEC-0014: observed, never acted on. The two lists below are the corpus -
+// DEC-0014: a warning here, and what a strict gate blocks on. The two lists below are the corpus -
 // add the sentence that surprised you to the side it belongs on.
 describe('a result reported outside any claim', () => {
   const REPORTS = [

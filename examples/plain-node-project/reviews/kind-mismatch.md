@@ -41,5 +41,5 @@ exit: 0
 ```
 
 This project's lint script is a placeholder that checks nothing, which is why
-`scripts/evidence.mjs` does not gather it. A claim about lint here has nothing
+the step list in `package.json` leaves it out. A claim about lint here has nothing
 to stand on but a run of the wrong kind - and borrowing one is the mistake.

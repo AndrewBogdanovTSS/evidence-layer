@@ -7,11 +7,28 @@
     "start": "node index.js",
     "test": "node --test test/run.test.js",
     "lint": "echo no linter configured && exit 0",
-    "evidence": "node scripts/evidence.mjs",
+    "evidence": "evidence-layer gather",
     "ci:local": "node scripts/ci-local.mjs",
     "standalone": "node scripts/standalone.mjs"
   },
   "devDependencies": {
     "evidence-layer": "file:../.."
+  },
+  "evidenceLayer": {
+    "base": "origin/main",
+    "steps": [
+      {
+        "name": "test",
+        "kind": "tests",
+        "command": "npm test",
+        "reader": "node-test"
+      },
+      {
+        "name": "start",
+        "kind": "smoke",
+        "command": "npm start",
+        "why": "The suite requires index.js itself, so it still passes when the start script names a file that has moved."
+      }
+    ]
   }
 }
